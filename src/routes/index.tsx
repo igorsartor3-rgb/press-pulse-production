@@ -5,10 +5,12 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   Activity,
   BarChart3,
   Gauge,
+  Layers,
   LineChart,
   PieChart,
   Scale,
@@ -19,6 +21,11 @@ import {
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/KpiCard";
 import { PanelSlot } from "@/components/dashboard/PanelSlot";
+import { MixProducaoChart } from "@/components/dashboard/charts/MixProducaoChart";
+import {
+  MetricaToggle,
+  ProducaoDiariaChart,
+} from "@/components/dashboard/charts/ProducaoDiariaChart";
 import { Button } from "@/components/ui/button";
 import {
   computeKpis,
@@ -30,6 +37,7 @@ import {
   producaoQueryOptions,
   type Filtros,
   type FiltrosPatch,
+  type MetricaPeso,
 } from "@/lib/extrusao";
 
 export const Route = createFileRoute("/")({
@@ -86,6 +94,7 @@ function Dashboard() {
   const { data: periodo } = useSuspenseQuery(periodoQueryOptions());
   const { onChange, onReset } = useFiltroNav();
   const kpis = computeKpis(rows);
+  const [metrica, setMetrica] = useState<MetricaPeso>("liquido");
 
   const periodoLabel =
     filtros.inicio || filtros.fim
@@ -148,18 +157,30 @@ function Dashboard() {
 
         <div className="grid gap-4 lg:grid-cols-3">
           <PanelSlot
-            title="Produção diária"
-            description="Peso bruto × líquido por dia"
+            title="Produção diária por prensa"
+            description={`Peso ${metrica === "liquido" ? "líquido" : "bruto"} por dia de apontamento (kg)`}
             icon={LineChart}
             className="lg:col-span-2"
-          />
+            actions={<MetricaToggle value={metrica} onChange={setMetrica} />}
+          >
+            <ProducaoDiariaChart rows={rows} metrica={metrica} />
+          </PanelSlot>
+          <PanelSlot
+            title="Mix de produção"
+            description="Tipo de perfil e ligas · peso líquido"
+            icon={Layers}
+          >
+            <MixProducaoChart rows={rows} />
+          </PanelSlot>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-3">
           <PanelSlot title="Distribuição por turno" description="Participação no peso líquido" icon={PieChart} />
           <PanelSlot title="Produtividade por prensa" description="P1 × P2 (kg/h)" icon={BarChart3} />
           <PanelSlot
             title="Eficiência ao longo do tempo"
             description="Evolução da eficiência da serra"
             icon={Activity}
-            className="lg:col-span-2"
           />
         </div>
 

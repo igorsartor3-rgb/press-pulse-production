@@ -7,11 +7,12 @@ interface PanelSlotProps {
   description?: string;
   icon: LucideIcon;
   className?: string;
+  actions?: ReactNode;
   children?: ReactNode;
 }
 
 /** Container for future charts/tables. Renders an empty placeholder until children are provided. */
-export function PanelSlot({ title, description, icon: Icon, className, children }: PanelSlotProps) {
+export function PanelSlot({ title, description, icon: Icon, className, actions, children }: PanelSlotProps) {
   return (
     <section className={cn("surface-card flex flex-col", className)}>
       <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
@@ -22,6 +23,7 @@ export function PanelSlot({ title, description, icon: Icon, className, children 
             {description && <p className="text-xs text-muted-foreground">{description}</p>}
           </div>
         </div>
+        {actions}
       </header>
       <div className="flex-1 p-5">
         {children ?? (
