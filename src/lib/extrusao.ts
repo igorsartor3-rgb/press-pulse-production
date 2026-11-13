@@ -156,3 +156,81 @@ export const formatDateBR = (iso: string) => {
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
 };
+
+// ---------- Chart aggregations ----------
+
+export type MetricaPeso = "liquido" | "bruto";
+
+export interface PontoDiario {
+  data: string; // yyyy-mm-dd
+  P1: number;
+  P2: number;
+  total: number;
+}
+
+const pesoDe = (r: RegistroProducao, m: MetricaPeso) =>
+  Number((m === "bruto" ? r.peso_bruto_kg : r.peso_liquido_kg) ?? 0);
+
+/** Daily production per press (kg), sorted by date. Days with data for only one press get 0 for the other. */
+export function producaoDiariaPorPrensa(rows: RegistroProducao[], metrica: MetricaPeso = "liquido"): PontoDiario[] {
+  const map = new Map<string, PontoDiario>();
+  for (const r of rows) {
+    if (!r.data_producao) continue;
+    const p = map.get(r.data_producao) ?? { data: r.data_producao, P1: 0, P2: 0, total: 0 };
+    const v = pesoDe(r, metrica);
+    if (r.prensa_id === "P1") p.P1 += v;
+    else if (r.prensa_id === "P2") p.P2 += v;
+    p.total += v;
+    map.set(r.data_producao, p);
+  }
+  return [...map.values()].sort((a, b) => a.data.localeCompare(b.data));
+}
+
+export interface FatiaDistribuicao {
+  nome: string;
+  peso: number;
+  registros: number;
+  percentual: number;
+}
+
+const NOMES_PERFIL: Record<string, string> = { TUBULAR: "Tubular", SOLIDO: "Sólido", SÓLIDO: "Sólido" };
+
+/**
+ * Net-weight distribution by a categorical field, sorted desc.
+ * Categories beyond `top` are grouped into "Outras".
+ */
+export function distribuicaoPor(
+  rows: RegistroProducao[],
+  campo: "tipo_perfil" | "liga",
+  top = 5,
+): FatiaDistribuicao[] {
+  const map = new Map<string, { peso: number; registros: number }>();
+  let total = 0;
+  for (const r of rows) {
+    const raw = r[campo]?.trim();
+    const nome = !raw
+      ? "Não informado"
+      : campo === "tipo_perfil"
+        ? (NOMES_PERFIL[raw.toUpperCase()] ?? raw)
+        : raw;
+    const v = Number(r.peso_liquido_kg ?? 0);
+    const cur = map.get(nome) ?? { peso: 0, registros: 0 };
+    cur.peso += v;
+    cur.registros += 1;
+    map.set(nome, cur);
+    total += v;
+  }
+  const sorted = [...map.entries()]
+    .map(([nome, x]) => ({ nome, ...x }))
+    .sort((a, b) => b.peso - a.peso);
+  const head = sorted.slice(0, top);
+  const rest = sorted.slice(top);
+  if (rest.length) {
+    head.push({
+      nome: "Outras",
+      peso: rest.reduce((s, x) => s + x.peso, 0),
+      registros: rest.reduce((s, x) => s + x.registros, 0),
+    });
+  }
+  return head.map((x) => ({ ...x, percentual: total > 0 ? (x.peso / total) * 100 : 0 }));
+}
