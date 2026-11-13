@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { computeKpis, distribuicaoPor, parseFiltros, producaoDiariaPorPrensa, type RegistroProducao } from "./extrusao";
+import {
+  computeKpis,
+  distribuicaoPor,
+  distribuicaoPorTurno,
+  eficienciaDiaria,
+  parseFiltros,
+  producaoDiariaPorPrensa,
+  produtividadePorPrensa,
+  type RegistroProducao,
+} from "./extrusao";
 
 const row = (p: Partial<RegistroProducao>): RegistroProducao => ({
   id: 1, data_producao: "2026-02-28", prensa_id: "P1", turno: "1", produto: null, op: "X",
@@ -98,5 +107,55 @@ describe("distribuicaoPor", () => {
       ["6005A", 200],
       ["Outras", 150],
     ]);
+  });
+});
+
+describe("distribuicaoPorTurno", () => {
+  it("participação de cada turno no peso líquido", () => {
+    const d = distribuicaoPorTurno([
+      row({ turno: "1", peso_liquido_kg: 200 }),
+      row({ turno: "2", peso_liquido_kg: 100 }),
+      row({ turno: "2", peso_liquido_kg: 100 }),
+      row({ turno: "3", peso_liquido_kg: 100 }),
+    ]);
+    expect(d.map((x) => [x.turno, x.peso, x.percentual])).toEqual([
+      ["1", 200, 40],
+      ["2", 200, 40],
+      ["3", 100, 20],
+    ]);
+  });
+});
+
+describe("produtividadePorPrensa", () => {
+  it("média de prod_prensa_kgh por prensa, ignorando vazios", () => {
+    expect(
+      produtividadePorPrensa([
+        row({ prensa_id: "P1", prod_prensa_kgh: 1000 }),
+        row({ prensa_id: "P1", prod_prensa_kgh: 1200 }),
+        row({ prensa_id: "P1", prod_prensa_kgh: null }),
+        row({ prensa_id: "P2", prod_prensa_kgh: 900 }),
+      ]),
+    ).toEqual([
+      { prensa: "P1", media: 1100, registros: 2 },
+      { prensa: "P2", media: 900, registros: 1 },
+    ]);
+  });
+});
+
+describe("eficienciaDiaria", () => {
+  it("eficiência por dia = Σ líquido / Σ bruto × 100", () => {
+    const d = eficienciaDiaria([
+      row({ data_producao: "2026-01-06", peso_bruto_kg: 100, peso_liquido_kg: 80 }),
+      row({ data_producao: "2026-01-05", peso_bruto_kg: 300, peso_liquido_kg: 270 }),
+      row({ data_producao: "2026-01-05", peso_bruto_kg: 100, peso_liquido_kg: 90 }),
+    ]);
+    expect(d.map((x) => [x.data, x.eficiencia])).toEqual([
+      ["2026-01-05", 90],
+      ["2026-01-06", 80],
+    ]);
+  });
+
+  it("dia sem peso bruto fica sem eficiência", () => {
+    expect(eficienciaDiaria([row({ peso_bruto_kg: 0, peso_liquido_kg: 0 })])[0]?.eficiencia).toBeNull();
   });
 });

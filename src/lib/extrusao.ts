@@ -234,3 +234,81 @@ export function distribuicaoPor(
   }
   return head.map((x) => ({ ...x, percentual: total > 0 ? (x.peso / total) * 100 : 0 }));
 }
+
+export interface FatiaTurno {
+  turno: "1" | "2" | "3";
+  nome: string;
+  peso: number;
+  registros: number;
+  percentual: number;
+}
+
+/** Net-weight share per shift (1, 2, 3). Shifts without records are omitted. */
+export function distribuicaoPorTurno(rows: RegistroProducao[]): FatiaTurno[] {
+  const turnos = ["1", "2", "3"] as const;
+  const acc = new Map<string, { peso: number; registros: number }>();
+  let total = 0;
+  for (const r of rows) {
+    const t = r.turno?.trim();
+    if (t !== "1" && t !== "2" && t !== "3") continue;
+    const v = Number(r.peso_liquido_kg ?? 0);
+    const cur = acc.get(t) ?? { peso: 0, registros: 0 };
+    cur.peso += v;
+    cur.registros += 1;
+    acc.set(t, cur);
+    total += v;
+  }
+  return turnos
+    .filter((t) => acc.has(t))
+    .map((t) => {
+      const x = acc.get(t)!;
+      return { turno: t, nome: `Turno ${t}`, ...x, percentual: total > 0 ? (x.peso / total) * 100 : 0 };
+    });
+}
+
+export interface ProdutividadePrensa {
+  prensa: "P1" | "P2";
+  media: number;
+  registros: number;
+}
+
+/** Arithmetic mean of prod_prensa_kgh per press, ignoring empty values. Presses without values are omitted. */
+export function produtividadePorPrensa(rows: RegistroProducao[]): ProdutividadePrensa[] {
+  const acc = { P1: { soma: 0, n: 0 }, P2: { soma: 0, n: 0 } };
+  for (const r of rows) {
+    if (r.prensa_id !== "P1" && r.prensa_id !== "P2") continue;
+    if (r.prod_prensa_kgh == null) continue;
+    acc[r.prensa_id].soma += Number(r.prod_prensa_kgh);
+    acc[r.prensa_id].n += 1;
+  }
+  return (["P1", "P2"] as const)
+    .filter((p) => acc[p].n > 0)
+    .map((p) => ({ prensa: p, media: acc[p].soma / acc[p].n, registros: acc[p].n }));
+}
+
+export interface PontoEficiencia {
+  data: string; // yyyy-mm-dd
+  eficiencia: number | null;
+  pesoBruto: number;
+  pesoLiquido: number;
+}
+
+/** Daily saw efficiency = Σ peso líquido ÷ Σ peso bruto × 100 per day; null when the day has no gross weight. */
+export function eficienciaDiaria(rows: RegistroProducao[]): PontoEficiencia[] {
+  const map = new Map<string, { bruto: number; liquido: number }>();
+  for (const r of rows) {
+    if (!r.data_producao) continue;
+    const cur = map.get(r.data_producao) ?? { bruto: 0, liquido: 0 };
+    cur.bruto += Number(r.peso_bruto_kg ?? 0);
+    cur.liquido += Number(r.peso_liquido_kg ?? 0);
+    map.set(r.data_producao, cur);
+  }
+  return [...map.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([data, x]) => ({
+      data,
+      pesoBruto: x.bruto,
+      pesoLiquido: x.liquido,
+      eficiencia: x.bruto > 0 ? (x.liquido / x.bruto) * 100 : null,
+    }));
+}
