@@ -1,23 +1,206 @@
-import { createFileRoute } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  useNavigate,
+  useRouter,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import {
+  Activity,
+  BarChart3,
+  Gauge,
+  LineChart,
+  PieChart,
+  Scale,
+  Table2,
+  Weight,
+} from "lucide-react";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/KpiCard";
+import { PanelSlot } from "@/components/dashboard/PanelSlot";
+import { Button } from "@/components/ui/button";
+import {
+  computeKpis,
+  formatDateBR,
+  formatDec1,
+  formatKg,
+  parseFiltros,
+  periodoQueryOptions,
+  producaoQueryOptions,
+  type Filtros,
+  type FiltrosPatch,
+} from "@/lib/extrusao";
+
 export const Route = createFileRoute("/")({
-  component: Index,
+  validateSearch: (search: Record<string, unknown>): Filtros => parseFiltros(search),
+  loaderDeps: ({ search }) => ({
+    inicio: search.inicio,
+    fim: search.fim,
+    prensa: search.prensa,
+    turno: search.turno,
+  }),
+  loader: async ({ context, deps }) => {
+    await Promise.all([
+      context.queryClient.ensureQueryData(producaoQueryOptions(deps)),
+      context.queryClient.ensureQueryData(periodoQueryOptions()),
+    ]);
+  },
+  head: () => ({
+    meta: [
+      { title: "Dashboard ESAF - Extrusão | Monitoramento de Produção" },
+      {
+        name: "description",
+        content:
+          "Painel de monitoramento da extrusão de alumínio: peso bruto, peso líquido, produtividade e eficiência da serra por prensa e turno.",
+      },
+      { property: "og:title", content: "Dashboard ESAF - Extrusão" },
+      {
+        property: "og:description",
+        content: "Indicadores de produção da extrusão de alumínio por prensa, turno e período.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  pendingComponent: DashboardPending,
+  errorComponent: DashboardError,
+  notFoundComponent: () => (
+    <div className="p-10 text-center text-muted-foreground">Nenhum dado encontrado.</div>
+  ),
+  component: Dashboard,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function useFiltroNav() {
+  const navigate = useNavigate({ from: "/" });
+  return {
+    onChange: (patch: FiltrosPatch) =>
+      navigate({ search: (prev) => parseFiltros({ ...prev, ...patch }) }),
+    onReset: () => navigate({ search: {} }),
+  };
+}
+
+function Dashboard() {
+  const filtros = Route.useSearch();
+  const { data: rows } = useSuspenseQuery(producaoQueryOptions(filtros));
+  const { data: periodo } = useSuspenseQuery(periodoQueryOptions());
+  const { onChange, onReset } = useFiltroNav();
+  const kpis = computeKpis(rows);
+
+  const periodoLabel =
+    filtros.inicio || filtros.fim
+      ? `${filtros.inicio ? formatDateBR(filtros.inicio) : "início"} → ${filtros.fim ? formatDateBR(filtros.fim) : "hoje"}`
+      : periodo.min && periodo.max
+        ? `${formatDateBR(periodo.min)} → ${formatDateBR(periodo.max)}`
+        : "Todo o período";
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="min-h-screen">
+      <DashboardHeader filtros={filtros} periodo={periodo} onChange={onChange} onReset={onReset} />
+
+      <main className="mx-auto max-w-[1600px] space-y-6 px-6 py-6">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-xs text-muted-foreground">
+          <span>
+            Período: <span className="text-foreground">{periodoLabel}</span>
+          </span>
+          <span>
+            Prensa: <span className="text-foreground">{filtros.prensa ?? "Todas"}</span>
+          </span>
+          <span>
+            Turno: <span className="text-foreground">{filtros.turno ?? "Todos"}</span>
+          </span>
+          <span>
+            Apontamentos: <span className="text-primary">{kpis.registros.toLocaleString("pt-BR")}</span>
+          </span>
+        </div>
+
+        <section aria-label="Indicadores principais" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCard
+            label="Peso Bruto Total"
+            value={formatKg(kpis.pesoBrutoTotal)}
+            unit="kg"
+            icon={Weight}
+            hint="Soma do peso bruto extrudado"
+          />
+          <KpiCard
+            label="Peso Líquido Total"
+            value={formatKg(kpis.pesoLiquidoTotal)}
+            unit="kg"
+            icon={Scale}
+            hint="Soma do peso líquido após serra"
+          />
+          <KpiCard
+            label="Média Produtividade Serra"
+            value={kpis.mediaProdutividadeSerra == null ? "—" : formatDec1(kpis.mediaProdutividadeSerra)}
+            unit="kg/h"
+            icon={Gauge}
+            hint="Média dos apontamentos"
+          />
+          <KpiCard
+            label="Eficiência Média Serra"
+            value={kpis.eficienciaSerra == null ? "—" : formatDec1(kpis.eficienciaSerra)}
+            unit="%"
+            icon={Activity}
+            hint="Peso líquido ÷ peso bruto"
+            highlight
+          />
+        </section>
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <PanelSlot
+            title="Produção diária"
+            description="Peso bruto × líquido por dia"
+            icon={LineChart}
+            className="lg:col-span-2"
+          />
+          <PanelSlot title="Distribuição por turno" description="Participação no peso líquido" icon={PieChart} />
+          <PanelSlot title="Produtividade por prensa" description="P1 × P2 (kg/h)" icon={BarChart3} />
+          <PanelSlot
+            title="Eficiência ao longo do tempo"
+            description="Evolução da eficiência da serra"
+            icon={Activity}
+            className="lg:col-span-2"
+          />
+        </div>
+
+        <PanelSlot
+          title="Apontamentos detalhados"
+          description="Ordens de produção, ferramentas e pesos"
+          icon={Table2}
+        />
+      </main>
+    </div>
+  );
+}
+
+function DashboardPending() {
+  return (
+    <div className="min-h-screen">
+      <div className="h-[92px] border-b border-border bg-card/60" />
+      <main className="mx-auto max-w-[1600px] space-y-6 px-6 py-6">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <KpiCardSkeleton key={i} />
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function DashboardError({ error }: ErrorComponentProps) {
+  const router = useRouter();
+  return (
+    <div className="grid min-h-screen place-items-center px-6">
+      <div className="surface-card max-w-md p-8 text-center">
+        <h1 className="font-display text-lg font-semibold text-foreground">
+          Não foi possível carregar os dados
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">{error instanceof Error ? error.message : String(error)}</p>
+        <Button className="mt-6" onClick={() => router.invalidate()}>
+          Tentar novamente
+        </Button>
+      </div>
     </div>
   );
 }

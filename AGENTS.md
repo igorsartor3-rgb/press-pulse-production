@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Dashboard reads production data from the `vw_producao_extrusao` view (adds a real `data_producao` date parsed from text `data_apontamento`), never filtering dates on the raw text column — text dates can't be range-filtered.
+- KPI math lives in pure functions in `src/lib/extrusao.ts` with tests beside it, so formulas stay verifiable and reusable by future charts.
+- Global filters live in URL search params on `/` (validated by `parseFiltros`), so views are shareable and the loader prefetches per filter set.
