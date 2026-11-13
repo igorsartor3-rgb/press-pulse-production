@@ -9,12 +9,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Filtros, PrensaFiltro, TurnoFiltro } from "@/lib/extrusao";
+import type { Filtros, FiltrosPatch, PrensaFiltro, TurnoFiltro } from "@/lib/extrusao";
 
 interface DashboardHeaderProps {
   filtros: Filtros;
   periodo: { min: string | null; max: string | null };
-  onChange: (patch: Partial<Filtros>) => void;
+  onChange: (patch: FiltrosPatch) => void;
   onReset: () => void;
 }
 

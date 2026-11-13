@@ -29,6 +29,7 @@ import {
   periodoQueryOptions,
   producaoQueryOptions,
   type Filtros,
+  type FiltrosPatch,
 } from "@/lib/extrusao";
 
 export const Route = createFileRoute("/")({
@@ -73,7 +74,7 @@ export const Route = createFileRoute("/")({
 function useFiltroNav() {
   const navigate = useNavigate({ from: "/" });
   return {
-    onChange: (patch: Partial<Filtros>) =>
+    onChange: (patch: FiltrosPatch) =>
       navigate({ search: (prev) => parseFiltros({ ...prev, ...patch }) }),
     onReset: () => navigate({ search: {} }),
   };

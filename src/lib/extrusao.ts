@@ -11,6 +11,8 @@ export interface Filtros {
   turno?: TurnoFiltro;
 }
 
+export type FiltrosPatch = { [K in keyof Filtros]?: Filtros[K] | undefined };
+
 export interface RegistroProducao {
   id: number;
   data_producao: string | null;
