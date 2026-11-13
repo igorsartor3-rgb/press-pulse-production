@@ -49,12 +49,6 @@ export function EficienciaChart({ rows }: { rows: RegistroProducao[] }) {
               y={media}
               stroke="var(--muted-foreground)"
               strokeDasharray="4 4"
-              label={{
-                value: `média ${formatDec1(media)}%`,
-                position: "insideBottomRight",
-                fill: "var(--muted-foreground)",
-                fontSize: 10,
-              }}
             />
           )}
           <ChartTooltip
@@ -91,7 +85,7 @@ export function EficienciaChart({ rows }: { rows: RegistroProducao[] }) {
         </LineChart>
       </ChartContainer>
       <p className="text-center font-mono text-xs text-muted-foreground">
-        Peso líquido ÷ peso bruto por dia · linha tracejada = média do período
+        {media != null ? `Média do período: ${formatDec1(media)}% (linha tracejada)` : "Peso líquido ÷ peso bruto por dia"}
       </p>
     </div>
   );
