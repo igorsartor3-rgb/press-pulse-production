@@ -14,8 +14,6 @@ const CORES: string[] = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "
 
 const cor = (i: number): string => CORES[i % CORES.length] ?? "var(--chart-1)";
 
-const compactKg = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
-
 function TooltipLinha({ nome, peso, percentual }: { nome: string; peso: number; percentual: number }) {
   return (
     <div className="flex w-full flex-col gap-0.5">
@@ -87,7 +85,7 @@ export function MixProducaoChart({ rows }: { rows: RegistroProducao[] }) {
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
               <div>
                 <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
-                  {destaque ? `${formatDec1(destaque.percentual)}%` : compactKg.format(total)}
+                  {destaque ? `${formatDec1(destaque.percentual)}%` : `${formatDec1(total / 1000)} t`}
                 </div>
                 <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
                   {destaque ? destaque.nome : "kg líquido"}
