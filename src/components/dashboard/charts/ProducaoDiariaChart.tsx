@@ -12,7 +12,6 @@ import {
   formatKg,
   producaoDiariaPorPrensa,
   type MetricaPeso,
-  type PrensaFiltro,
   type RegistroProducao,
 } from "@/lib/extrusao";
 import { cn } from "@/lib/utils";
@@ -26,10 +25,6 @@ type Serie = keyof typeof config;
 
 const compactKg = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
 
-interface Props {
-  rows: RegistroProducao[];
-  prensa?: PrensaFiltro;
-}
 
 export function MetricaToggle({ value, onChange }: { value: MetricaPeso; onChange: (v: MetricaPeso) => void }) {
   return (
@@ -47,7 +42,7 @@ export function MetricaToggle({ value, onChange }: { value: MetricaPeso; onChang
   );
 }
 
-export function ProducaoDiariaChart({ rows, metrica }: Props & { metrica: MetricaPeso }) {
+export function ProducaoDiariaChart({ rows, metrica }: { rows: RegistroProducao[]; metrica: MetricaPeso }) {
   const data = useMemo(() => producaoDiariaPorPrensa(rows, metrica), [rows, metrica]);
   const presentes = useMemo(
     () => (["P1", "P2"] as Serie[]).filter((s) => data.some((d) => d[s] > 0)),
