@@ -10,7 +10,9 @@ import { distribuicaoPor, formatDec1, formatKg, type RegistroProducao } from "@/
 import { EmptyChart } from "./ProducaoDiariaChart";
 import { cn } from "@/lib/utils";
 
-const CORES = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--muted-foreground)"];
+const CORES: string[] = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--muted-foreground)"];
+
+const cor = (i: number): string => CORES[i % CORES.length] ?? "var(--chart-1)";
 
 const compactKg = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
 
@@ -35,9 +37,9 @@ export function MixProducaoChart({ rows }: { rows: RegistroProducao[] }) {
   const total = perfis.reduce((s, x) => s + x.peso, 0);
   const destaque = ativo != null ? perfis[ativo] : null;
 
-  const perfilConfig = Object.fromEntries(
-    perfis.map((p, i) => [p.nome, { label: p.nome, color: CORES[i % CORES.length] }]),
-  ) satisfies ChartConfig;
+  const perfilConfig: ChartConfig = Object.fromEntries(
+    perfis.map((p, i) => [p.nome, { label: p.nome, color: cor(i) }]),
+  );
   const ligaConfig = { peso: { label: "Peso líquido", color: "var(--chart-2)" } } satisfies ChartConfig;
 
   return (
@@ -75,7 +77,7 @@ export function MixProducaoChart({ rows }: { rows: RegistroProducao[] }) {
                   {perfis.map((p, i) => (
                     <Cell
                       key={p.nome}
-                      fill={CORES[i % CORES.length]}
+                      fill={cor(i)}
                       opacity={ativo == null || ativo === i ? 1 : 0.35}
                     />
                   ))}
@@ -106,7 +108,7 @@ export function MixProducaoChart({ rows }: { rows: RegistroProducao[] }) {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-sm text-foreground">
-                    <span className="size-2.5 rounded-sm" style={{ background: CORES[i % CORES.length] }} />
+                    <span className="size-2.5 rounded-sm" style={{ background: cor(i) }} />
                     {p.nome}
                   </span>
                   <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
@@ -148,7 +150,7 @@ export function MixProducaoChart({ rows }: { rows: RegistroProducao[] }) {
             />
             <Bar dataKey="peso" radius={4} barSize={22}>
               {ligas.map((l, i) => (
-                <Cell key={l.nome} fill={CORES[(i + 1) % CORES.length]} />
+                <Cell key={l.nome} fill={cor(i + 1)} />
               ))}
               <LabelList
                 dataKey="percentual"
