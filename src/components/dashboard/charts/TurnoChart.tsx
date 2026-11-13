@@ -5,7 +5,7 @@ import { distribuicaoPorTurno, formatDec1, formatKg, type RegistroProducao } fro
 import { EmptyChart } from "./ProducaoDiariaChart";
 import { cn } from "@/lib/utils";
 
-const COR_TURNO: Record<string, string> = {
+const COR_TURNO: Record<"1" | "2" | "3", string> = {
   "1": "var(--chart-1)",
   "2": "var(--chart-3)",
   "3": "var(--chart-4)",
