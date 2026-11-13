@@ -42,10 +42,14 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function parseFiltros(search: Record<string, unknown>): Filtros {
   const out: Filtros = {};
-  if (typeof search.inicio === "string" && DATE_RE.test(search.inicio)) out.inicio = search.inicio;
-  if (typeof search.fim === "string" && DATE_RE.test(search.fim)) out.fim = search.fim;
-  if (search.prensa === "P1" || search.prensa === "P2") out.prensa = search.prensa;
-  const turno = search.turno == null ? undefined : String(search.turno);
+  const { inicio, fim, prensa } = search as Record<string, unknown> & {
+    inicio?: unknown; fim?: unknown; prensa?: unknown; turno?: unknown;
+  };
+  const rawTurno = search["turno"];
+  if (typeof inicio === "string" && DATE_RE.test(inicio)) out.inicio = inicio;
+  if (typeof fim === "string" && DATE_RE.test(fim)) out.fim = fim;
+  if (prensa === "P1" || prensa === "P2") out.prensa = prensa;
+  const turno = rawTurno == null ? undefined : String(rawTurno);
   if (turno === "1" || turno === "2" || turno === "3") out.turno = turno;
   return out;
 }

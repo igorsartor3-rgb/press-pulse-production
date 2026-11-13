@@ -1,4 +1,9 @@
-import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  useNavigate,
+  useRouter,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -182,7 +187,7 @@ function DashboardPending() {
   );
 }
 
-function DashboardError({ error }: { error: Error }) {
+function DashboardError({ error }: ErrorComponentProps) {
   const router = useRouter();
   return (
     <div className="grid min-h-screen place-items-center px-6">
@@ -190,7 +195,7 @@ function DashboardError({ error }: { error: Error }) {
         <h1 className="font-display text-lg font-semibold text-foreground">
           Não foi possível carregar os dados
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{error instanceof Error ? error.message : String(error)}</p>
         <Button className="mt-6" onClick={() => router.invalidate()}>
           Tentar novamente
         </Button>
