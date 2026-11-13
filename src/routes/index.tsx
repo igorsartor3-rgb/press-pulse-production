@@ -21,7 +21,10 @@ import {
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/KpiCard";
 import { PanelSlot } from "@/components/dashboard/PanelSlot";
+import { EficienciaChart } from "@/components/dashboard/charts/EficienciaChart";
 import { MixProducaoChart } from "@/components/dashboard/charts/MixProducaoChart";
+import { ProdutividadePrensaChart } from "@/components/dashboard/charts/ProdutividadePrensaChart";
+import { TurnoChart } from "@/components/dashboard/charts/TurnoChart";
 import {
   MetricaToggle,
   ProducaoDiariaChart,
@@ -175,13 +178,19 @@ function Dashboard() {
         </div>
 
         <div className="grid gap-4 lg:grid-cols-3">
-          <PanelSlot title="Distribuição por turno" description="Participação no peso líquido" icon={PieChart} />
-          <PanelSlot title="Produtividade por prensa" description="P1 × P2 (kg/h)" icon={BarChart3} />
+          <PanelSlot title="Distribuição por turno" description="Participação no peso líquido" icon={PieChart}>
+            <TurnoChart rows={rows} />
+          </PanelSlot>
+          <PanelSlot title="Produtividade por prensa" description="Média de prod. prensa · P1 × P2 (kg/h)" icon={BarChart3}>
+            <ProdutividadePrensaChart rows={rows} />
+          </PanelSlot>
           <PanelSlot
             title="Eficiência ao longo do tempo"
-            description="Evolução da eficiência da serra"
+            description="Eficiência da serra por dia de apontamento (%)"
             icon={Activity}
-          />
+          >
+            <EficienciaChart rows={rows} />
+          </PanelSlot>
         </div>
 
         <PanelSlot
