@@ -89,7 +89,7 @@ const COLUMNS =
 
 const PAGE = 1000;
 
-export async function fetchProducao(f: Filtros): Promise<RegistroProducao[]> {
+export async function fetchProducao(f: FiltrosPatch): Promise<RegistroProducao[]> {
   const all: RegistroProducao[] = [];
   for (let from = 0; ; from += PAGE) {
     let q = supabase
@@ -133,7 +133,7 @@ export async function fetchPeriodoDisponivel(): Promise<{ min: string | null; ma
   };
 }
 
-export const producaoQueryOptions = (f: Filtros) =>
+export const producaoQueryOptions = (f: FiltrosPatch) =>
   queryOptions({
     queryKey: ["producao_extrusao", f.inicio ?? null, f.fim ?? null, f.prensa ?? "todas", f.turno ?? "todos"],
     queryFn: () => fetchProducao(f),
