@@ -103,7 +103,96 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      vw_producao_extrusao: {
+        Row: {
+          cor: string | null
+          data_apontamento: string | null
+          data_producao: string | null
+          data_sequencia: string | null
+          ferramenta: string | null
+          ferramenta_base: string | null
+          fusao: string | null
+          hora: string | null
+          id: number | null
+          liga: string | null
+          op: string | null
+          peso_bruto_kg: number | null
+          peso_liquido_kg: number | null
+          peso_liquido_nominal_kg: number | null
+          prensa_id: string | null
+          prod_prensa_kgh: number | null
+          prod_serra_kgh: number | null
+          produto: string | null
+          real_perc: number | null
+          tarugo_1_qtd: number | null
+          tarugo_2_qtd: number | null
+          tempo_min: number | null
+          timestamp: string | null
+          tipo_perfil: string | null
+          turno: string | null
+          unidade_negocio: string | null
+          vida_util_ferramenta: number | null
+        }
+        Insert: {
+          cor?: string | null
+          data_apontamento?: string | null
+          data_producao?: never
+          data_sequencia?: string | null
+          ferramenta?: string | null
+          ferramenta_base?: string | null
+          fusao?: string | null
+          hora?: string | null
+          id?: number | null
+          liga?: string | null
+          op?: string | null
+          peso_bruto_kg?: number | null
+          peso_liquido_kg?: number | null
+          peso_liquido_nominal_kg?: number | null
+          prensa_id?: string | null
+          prod_prensa_kgh?: number | null
+          prod_serra_kgh?: number | null
+          produto?: string | null
+          real_perc?: number | null
+          tarugo_1_qtd?: number | null
+          tarugo_2_qtd?: number | null
+          tempo_min?: number | null
+          timestamp?: string | null
+          tipo_perfil?: string | null
+          turno?: string | null
+          unidade_negocio?: string | null
+          vida_util_ferramenta?: number | null
+        }
+        Update: {
+          cor?: string | null
+          data_apontamento?: string | null
+          data_producao?: never
+          data_sequencia?: string | null
+          ferramenta?: string | null
+          ferramenta_base?: string | null
+          fusao?: string | null
+          hora?: string | null
+          id?: number | null
+          liga?: string | null
+          op?: string | null
+          peso_bruto_kg?: number | null
+          peso_liquido_kg?: number | null
+          peso_liquido_nominal_kg?: number | null
+          prensa_id?: string | null
+          prod_prensa_kgh?: number | null
+          prod_serra_kgh?: number | null
+          produto?: string | null
+          real_perc?: number | null
+          tarugo_1_qtd?: number | null
+          tarugo_2_qtd?: number | null
+          tempo_min?: number | null
+          timestamp?: string | null
+          tipo_perfil?: string | null
+          turno?: string | null
+          unidade_negocio?: string | null
+          vida_util_ferramenta?: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       [_ in never]: never
