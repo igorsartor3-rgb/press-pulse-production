@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  aplicarFiltros,
+  buscarApontamentos,
   computeKpis,
   distribuicaoPor,
+  opcoesCascata,
+  ordenarApontamentos,
   distribuicaoPorTurno,
   eficienciaDiaria,
   parseFiltros,
@@ -12,7 +16,7 @@ import {
 
 const row = (p: Partial<RegistroProducao>): RegistroProducao => ({
   id: 1, data_producao: "2026-02-28", prensa_id: "P1", turno: "1", produto: null, op: "X",
-  ferramenta: null, liga: null, tipo_perfil: null, tempo_min: null, peso_bruto_kg: null,
+  ferramenta: null, ferramenta_base: null, fusao: null, data_apontamento: null, liga: null, tipo_perfil: null, tempo_min: null, peso_bruto_kg: null,
   peso_liquido_kg: null, peso_liquido_nominal_kg: null, prod_prensa_kgh: null, prod_serra_kgh: null,
   real_perc: null, ...p,
 });
@@ -157,5 +161,59 @@ describe("eficienciaDiaria", () => {
 
   it("dia sem peso bruto fica sem eficiência", () => {
     expect(eficienciaDiaria([row({ peso_bruto_kg: 0, peso_liquido_kg: 0 })])[0]?.eficiencia).toBeNull();
+  });
+});
+
+describe("filtros globais em memória", () => {
+  const rows = [
+    row({ id: 1, prensa_id: "P1", turno: "1", liga: "6063", ferramenta_base: "ES-100" }),
+    row({ id: 2, prensa_id: "P2", turno: "2", liga: "6063", ferramenta_base: "ES-200" }),
+    row({ id: 3, prensa_id: "P2", turno: "3", liga: "6005A", ferramenta_base: "ES-300" }),
+  ];
+
+  it("liga 6063 mantém só os registros dessa liga", () => {
+    expect(aplicarFiltros(rows, { liga: "6063" }).map((r) => r.id)).toEqual([1, 2]);
+  });
+
+  it("filtros combinados (liga + prensa) se somam", () => {
+    expect(aplicarFiltros(rows, { liga: "6063", prensa: "P2" }).map((r) => r.id)).toEqual([2]);
+  });
+
+  it("ao escolher liga 6063, ferramenta base e prensa mostram só o que existe nela", () => {
+    const o = opcoesCascata(rows, { liga: "6063" });
+    expect(o.ferramentaBase).toEqual(["ES-100", "ES-200"]);
+    expect(o.prensa).toEqual(["P1", "P2"]);
+  });
+
+  it("a própria lista de ligas não se restringe pela liga escolhida", () => {
+    expect(opcoesCascata(rows, { liga: "6063" }).liga).toEqual(["6005A", "6063"]);
+  });
+
+  it("ao escolher prensa P1, a lista de ligas se ajusta", () => {
+    expect(opcoesCascata(rows, { prensa: "P1" }).liga).toEqual(["6063"]);
+  });
+});
+
+describe("tabela de apontamentos", () => {
+  const rows = [
+    row({ id: 1, produto: "Perfil Ação", ferramenta: "ES100/1", fusao: "113718", data_producao: "2026-02-10", peso_liquido_kg: 50 }),
+    row({ id: 2, produto: "Tubo", ferramenta: "ES200/2", fusao: "113719", data_producao: "2026-01-05", peso_liquido_kg: null }),
+    row({ id: 3, produto: "Barra", ferramenta: "ES300/1", fusao: null, data_producao: "2026-03-01", peso_liquido_kg: 900 }),
+  ];
+
+  it("busca rápida ignora maiúsculas e acentos", () => {
+    expect(buscarApontamentos(rows, "acao").map((r) => r.id)).toEqual([1]);
+  });
+
+  it("busca rápida encontra pela data no formato dd/mm/aaaa", () => {
+    expect(buscarApontamentos(rows, "05/01/2026").map((r) => r.id)).toEqual([2]);
+  });
+
+  it("ordena por peso líquido decrescente com vazios no fim", () => {
+    expect(ordenarApontamentos(rows, "peso_liquido_kg", "desc").map((r) => r.id)).toEqual([3, 1, 2]);
+  });
+
+  it("ordena por data crescente", () => {
+    expect(ordenarApontamentos(rows, "data", "asc").map((r) => r.id)).toEqual([2, 1, 3]);
   });
 });
