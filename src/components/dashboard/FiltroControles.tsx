@@ -22,13 +22,13 @@ import { cn } from "@/lib/utils";
 const TODOS = "__todos__";
 
 interface FiltroBaseProps {
-  value?: string;
+  value?: string | undefined;
   options: string[];
   allLabel: string;
   ariaLabel: string;
   onChange: (v: string | undefined) => void;
-  format?: (v: string) => string;
-  className?: string;
+  format?: ((v: string) => string) | undefined;
+  className?: string | undefined;
 }
 
 /** Select for short option lists (prensa, turno, liga). */
