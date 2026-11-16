@@ -105,8 +105,8 @@ const COLUMNS =
 const PAGE = 1000;
 
 export interface PeriodoFiltro {
-  inicio?: string;
-  fim?: string;
+  inicio?: string | undefined;
+  fim?: string | undefined;
 }
 
 /**
