@@ -39,7 +39,7 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset }:
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="f-inicio" className="text-xs text-muted-foreground">Data inicial</Label>
             <Input
               id="f-inicio"
@@ -51,7 +51,7 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset }:
               onChange={(e) => onChange({ inicio: e.target.value || undefined })}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="f-fim" className="text-xs text-muted-foreground">Data final</Label>
             <Input
               id="f-fim"
@@ -63,7 +63,7 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset }:
               onChange={(e) => onChange({ fim: e.target.value || undefined })}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Prensa</Label>
             <FiltroSelect
               ariaLabel="Prensa"
@@ -74,7 +74,7 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset }:
               className="w-28"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Turno</Label>
             <FiltroSelect
               ariaLabel="Turno"
@@ -86,7 +86,7 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset }:
               className="w-28"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Liga</Label>
             <FiltroSelect
               ariaLabel="Liga"
@@ -97,7 +97,7 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset }:
               className="w-28"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Ferramenta base</Label>
             <FiltroCombobox
               ariaLabel="Ferramenta base"
