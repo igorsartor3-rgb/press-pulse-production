@@ -1,0 +1,242 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Search,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { FiltroCombobox, FiltroSelect } from "@/components/dashboard/FiltroControles";
+import {
+  buscarApontamentos,
+  formatDateBR,
+  formatDec1,
+  formatKg,
+  ordenarApontamentos,
+  type ColunaApontamento,
+  type DirecaoOrdem,
+  type Filtros,
+  type FiltrosPatch,
+  type OpcoesFiltro,
+  type PrensaFiltro,
+  type RegistroProducao,
+} from "@/lib/extrusao";
+import { cn } from "@/lib/utils";
+
+const COLUNAS: { key: ColunaApontamento; label: string; numeric?: boolean }[] = [
+  { key: "produto", label: "Produto" },
+  { key: "ferramenta", label: "Ferramenta" },
+  { key: "data", label: "Data" },
+  { key: "fusao", label: "Fusão" },
+  { key: "tempo_min", label: "Tempo (min)", numeric: true },
+  { key: "peso_liquido_kg", label: "Peso Líquido (kg)", numeric: true },
+  { key: "prod_serra_kgh", label: "Prod. Serra (Kg/h)", numeric: true },
+];
+
+const TAMANHOS = [25, 50, 100];
+const vazio = <span className="text-muted-foreground/60">—</span>;
+
+interface Props {
+  rows: RegistroProducao[];
+  filtros: Filtros;
+  opcoes: OpcoesFiltro;
+  onChange: (patch: FiltrosPatch) => void;
+}
+
+export function ApontamentosTable({ rows, filtros, opcoes, onChange }: Props) {
+  const [busca, setBusca] = useState("");
+  const [ordem, setOrdem] = useState<{ coluna: ColunaApontamento; dir: DirecaoOrdem }>({
+    coluna: "data",
+    dir: "desc",
+  });
+  const [pagina, setPagina] = useState(1);
+  const [tamanho, setTamanho] = useState(25);
+
+  const visiveis = useMemo(
+    () => ordenarApontamentos(buscarApontamentos(rows, busca), ordem.coluna, ordem.dir),
+    [rows, busca, ordem],
+  );
+
+  // Back to the first page whenever the data set, search or sort changes.
+  useEffect(() => setPagina(1), [rows, busca, ordem, tamanho]);
+
+  const totalPaginas = Math.max(1, Math.ceil(visiveis.length / tamanho));
+  const atual = Math.min(pagina, totalPaginas);
+  const inicio = (atual - 1) * tamanho;
+  const pageRows = visiveis.slice(inicio, inicio + tamanho);
+
+  const alternarOrdem = (coluna: ColunaApontamento, numeric?: boolean) =>
+    setOrdem((o) =>
+      o.coluna === coluna
+        ? { coluna, dir: o.dir === "asc" ? "desc" : "asc" }
+        : { coluna, dir: numeric || coluna === "data" ? "desc" : "asc" },
+    );
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
+        <div className="relative min-w-56 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Busca rápida: produto, ferramenta, data ou fusão"
+            aria-label="Busca rápida"
+            className="h-9 pl-9 text-sm"
+          />
+        </div>
+        <FiltroSelect
+          ariaLabel="Prensa da tabela"
+          allLabel="Todas as prensas"
+          value={filtros.prensa}
+          options={opcoes.prensa.filter((p) => p === "P1" || p === "P2")}
+          onChange={(v) => onChange({ prensa: v as PrensaFiltro | undefined })}
+          className="w-40"
+        />
+        <FiltroSelect
+          ariaLabel="Liga da tabela"
+          allLabel="Todas as ligas"
+          value={filtros.liga}
+          options={opcoes.liga}
+          format={(l) => `Liga ${l}`}
+          onChange={(v) => onChange({ liga: v })}
+          className="w-36"
+        />
+        <FiltroCombobox
+          ariaLabel="Ferramenta base da tabela"
+          allLabel="Todas as ferramentas base"
+          value={filtros.ferramentaBase}
+          options={opcoes.ferramentaBase}
+          onChange={(v) => onChange({ ferramentaBase: v })}
+          className="w-56"
+        />
+      </div>
+
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {COLUNAS.map((c) => {
+              const ativa = ordem.coluna === c.key;
+              const Icone = !ativa ? ArrowUpDown : ordem.dir === "asc" ? ArrowUp : ArrowDown;
+              return (
+                <TableHead
+                  key={c.key}
+                  aria-sort={ativa ? (ordem.dir === "asc" ? "ascending" : "descending") : "none"}
+                  className={cn("h-10 px-5", c.numeric && "text-right")}
+                >
+                  <button
+                    type="button"
+                    onClick={() => alternarOrdem(c.key, c.numeric)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide transition-colors hover:text-foreground",
+                      ativa ? "text-primary" : "text-muted-foreground",
+                      c.numeric && "flex-row-reverse",
+                    )}
+                  >
+                    {c.label}
+                    <Icone className={cn("size-3", !ativa && "opacity-40")} />
+                  </button>
+                </TableHead>
+              );
+            })}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {pageRows.length === 0 ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={COLUNAS.length} className="h-32 text-center text-sm text-muted-foreground">
+                Nenhum apontamento para os filtros e a busca atuais.
+              </TableCell>
+            </TableRow>
+          ) : (
+            pageRows.map((r) => (
+              <TableRow key={r.id}>
+                <TableCell className="max-w-[22rem] truncate px-5 py-2.5 text-sm text-foreground" title={r.produto ?? undefined}>
+                  {r.produto ?? vazio}
+                </TableCell>
+                <TableCell className="px-5 py-2.5 font-mono text-xs">{r.ferramenta ?? vazio}</TableCell>
+                <TableCell className="px-5 py-2.5 font-mono text-xs">
+                  {r.data_producao ? formatDateBR(r.data_producao) : (r.data_apontamento ?? vazio)}
+                </TableCell>
+                <TableCell className="px-5 py-2.5 font-mono text-xs">{r.fusao ?? vazio}</TableCell>
+                <TableCell className="px-5 py-2.5 text-right font-mono text-xs">
+                  {r.tempo_min == null ? vazio : formatKg(Number(r.tempo_min))}
+                </TableCell>
+                <TableCell className="px-5 py-2.5 text-right font-mono text-xs text-foreground">
+                  {r.peso_liquido_kg == null ? vazio : formatDec1(Number(r.peso_liquido_kg))}
+                </TableCell>
+                <TableCell className="px-5 py-2.5 text-right font-mono text-xs">
+                  {r.prod_serra_kgh == null ? vazio : formatDec1(Number(r.prod_serra_kgh))}
+                </TableCell>
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+        <span className="font-mono">
+          {visiveis.length === 0
+            ? "0 apontamentos"
+            : `${(inicio + 1).toLocaleString("pt-BR")}–${Math.min(inicio + tamanho, visiveis.length).toLocaleString("pt-BR")} de ${visiveis.length.toLocaleString("pt-BR")}`}
+          {busca && visiveis.length !== rows.length && ` (de ${rows.length.toLocaleString("pt-BR")} filtrados)`}
+        </span>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span>Linhas</span>
+            <Select value={String(tamanho)} onValueChange={(v) => setTamanho(Number(v))}>
+              <SelectTrigger className="h-8 w-20" aria-label="Linhas por página">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TAMANHOS.map((t) => (
+                  <SelectItem key={t} value={String(t)}>
+                    {t}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <span className="font-mono">
+            Página {atual} de {totalPaginas}
+          </span>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="icon" className="size-8" aria-label="Primeira página" disabled={atual === 1} onClick={() => setPagina(1)}>
+              <ChevronsLeft className="size-3.5" />
+            </Button>
+            <Button variant="outline" size="icon" className="size-8" aria-label="Página anterior" disabled={atual === 1} onClick={() => setPagina(atual - 1)}>
+              <ChevronLeft className="size-3.5" />
+            </Button>
+            <Button variant="outline" size="icon" className="size-8" aria-label="Próxima página" disabled={atual === totalPaginas} onClick={() => setPagina(atual + 1)}>
+              <ChevronRight className="size-3.5" />
+            </Button>
+            <Button variant="outline" size="icon" className="size-8" aria-label="Última página" disabled={atual === totalPaginas} onClick={() => setPagina(totalPaginas)}>
+              <ChevronsRight className="size-3.5" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

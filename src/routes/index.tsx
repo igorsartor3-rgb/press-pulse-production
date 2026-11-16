@@ -5,7 +5,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Activity,
   BarChart3,
@@ -18,6 +18,7 @@ import {
   Weight,
 } from "lucide-react";
 
+import { ApontamentosTable } from "@/components/dashboard/ApontamentosTable";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/KpiCard";
 import { PanelSlot } from "@/components/dashboard/PanelSlot";
@@ -31,7 +32,9 @@ import {
 } from "@/components/dashboard/charts/ProducaoDiariaChart";
 import { Button } from "@/components/ui/button";
 import {
+  aplicarFiltros,
   computeKpis,
+  opcoesCascata,
   formatDateBR,
   formatDec1,
   formatKg,
@@ -45,12 +48,8 @@ import {
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): Filtros => parseFiltros(search),
-  loaderDeps: ({ search }) => ({
-    inicio: search.inicio,
-    fim: search.fim,
-    prensa: search.prensa,
-    turno: search.turno,
-  }),
+  // Only the date range hits the database; other filters are applied in memory.
+  loaderDeps: ({ search }) => ({ inicio: search.inicio, fim: search.fim }),
   loader: async ({ context, deps }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(producaoQueryOptions(deps)),
@@ -93,22 +92,30 @@ function useFiltroNav() {
 
 function Dashboard() {
   const filtros = Route.useSearch();
-  const { data: rows } = useSuspenseQuery(producaoQueryOptions(filtros));
+  const { data: periodoRows } = useSuspenseQuery(producaoQueryOptions(filtros));
   const { data: periodo } = useSuspenseQuery(periodoQueryOptions());
   const { onChange, onReset } = useFiltroNav();
-  const kpis = computeKpis(rows);
+  const rows = useMemo(() => aplicarFiltros(periodoRows, filtros), [periodoRows, filtros]);
+  const opcoes = useMemo(() => opcoesCascata(periodoRows, filtros), [periodoRows, filtros]);
+  const kpis = useMemo(() => computeKpis(rows), [rows]);
   const [metrica, setMetrica] = useState<MetricaPeso>("liquido");
 
   const periodoLabel =
     filtros.inicio || filtros.fim
-      ? `${filtros.inicio ? formatDateBR(filtros.inicio) : "início"} → ${filtros.fim ? formatDateBR(filtros.fim) : "hoje"}`
+      ? `${formatDateBR(filtros.inicio ?? periodo.min ?? "")} → ${formatDateBR(filtros.fim ?? periodo.max ?? "")}`
       : periodo.min && periodo.max
         ? `${formatDateBR(periodo.min)} → ${formatDateBR(periodo.max)}`
         : "Todo o período";
 
   return (
     <div className="min-h-screen">
-      <DashboardHeader filtros={filtros} periodo={periodo} onChange={onChange} onReset={onReset} />
+      <DashboardHeader
+        filtros={filtros}
+        periodo={periodo}
+        opcoes={opcoes}
+        onChange={onChange}
+        onReset={onReset}
+      />
 
       <main className="mx-auto max-w-[1600px] space-y-6 px-6 py-6">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-xs text-muted-foreground">
@@ -120,6 +127,12 @@ function Dashboard() {
           </span>
           <span>
             Turno: <span className="text-foreground">{filtros.turno ?? "Todos"}</span>
+          </span>
+          <span>
+            Liga: <span className="text-foreground">{filtros.liga ?? "Todas"}</span>
+          </span>
+          <span>
+            Ferramenta base: <span className="text-foreground">{filtros.ferramentaBase ?? "Todas"}</span>
           </span>
           <span>
             Apontamentos: <span className="text-primary">{kpis.registros.toLocaleString("pt-BR")}</span>
@@ -195,9 +208,12 @@ function Dashboard() {
 
         <PanelSlot
           title="Apontamentos detalhados"
-          description="Ordens de produção, ferramentas e pesos"
+          description="Clique nos títulos das colunas para ordenar"
           icon={Table2}
-        />
+          flush
+        >
+          <ApontamentosTable rows={rows} filtros={filtros} opcoes={opcoes} onChange={onChange} />
+        </PanelSlot>
       </main>
     </div>
   );

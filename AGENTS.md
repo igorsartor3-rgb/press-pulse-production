@@ -32,4 +32,5 @@ use the editor.
 ## Project rules
 - Dashboard reads production data from the `vw_producao_extrusao` view (adds a real `data_producao` date parsed from text `data_apontamento`), never filtering dates on the raw text column — text dates can't be range-filtered.
 - KPI math lives in pure functions in `src/lib/extrusao.ts` with tests beside it, so formulas stay verifiable and reusable by future charts.
-- Global filters live in URL search params on `/` (validated by `parseFiltros`), so views are shareable and the loader prefetches per filter set.
+- Global filters live in URL search params on `/` (validated by `parseFiltros`), so views are shareable. Only the date range is queried (loader prefetches per range); prensa/turno/liga/ferramenta base are applied in memory via `aplicarFiltros`/`opcoesCascata`, so filters react instantly and cascade.
+- `vw_producao_extrusao.data_producao` must parse every `data_apontamento` format the import script writes (dd/mm/yyyy and yyyy-mm-dd seen so far), or dates silently become null.

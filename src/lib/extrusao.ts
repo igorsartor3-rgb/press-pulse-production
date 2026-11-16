@@ -9,6 +9,8 @@ export interface Filtros {
   fim?: string; // yyyy-mm-dd
   prensa?: PrensaFiltro;
   turno?: TurnoFiltro;
+  liga?: string;
+  ferramentaBase?: string;
 }
 
 export type FiltrosPatch = { [K in keyof Filtros]?: Filtros[K] | undefined };
@@ -21,6 +23,9 @@ export interface RegistroProducao {
   produto: string | null;
   op: string | null;
   ferramenta: string | null;
+  ferramenta_base: string | null;
+  fusao: string | null;
+  data_apontamento: string | null;
   liga: string | null;
   tipo_perfil: string | null;
   tempo_min: number | null;
@@ -42,6 +47,12 @@ export interface Kpis {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+const texto = (v: unknown): string | undefined => {
+  if (v == null) return undefined;
+  const t = String(v).trim().slice(0, 80);
+  return t || undefined;
+};
+
 export function parseFiltros(search: Record<string, unknown>): Filtros {
   const out: Filtros = {};
   const { inicio, fim, prensa } = search as Record<string, unknown> & {
@@ -53,6 +64,10 @@ export function parseFiltros(search: Record<string, unknown>): Filtros {
   if (prensa === "P1" || prensa === "P2") out.prensa = prensa;
   const turno = rawTurno == null ? undefined : String(rawTurno);
   if (turno === "1" || turno === "2" || turno === "3") out.turno = turno;
+  const liga = texto(search["liga"]);
+  if (liga) out.liga = liga;
+  const ferramentaBase = texto(search["ferramentaBase"]);
+  if (ferramentaBase) out.ferramentaBase = ferramentaBase;
   return out;
 }
 
@@ -85,29 +100,161 @@ export function computeKpis(rows: RegistroProducao[]): Kpis {
 }
 
 const COLUMNS =
-  "id,data_producao,prensa_id,turno,produto,op,ferramenta,liga,tipo_perfil,tempo_min,peso_bruto_kg,peso_liquido_kg,peso_liquido_nominal_kg,prod_prensa_kgh,prod_serra_kgh,real_perc";
+  "id,data_producao,data_apontamento,prensa_id,turno,produto,op,ferramenta,ferramenta_base,fusao,liga,tipo_perfil,tempo_min,peso_bruto_kg,peso_liquido_kg,peso_liquido_nominal_kg,prod_prensa_kgh,prod_serra_kgh,real_perc";
 
 const PAGE = 1000;
 
-export async function fetchProducao(f: FiltrosPatch): Promise<RegistroProducao[]> {
-  const all: RegistroProducao[] = [];
-  for (let from = 0; ; from += PAGE) {
+export interface PeriodoFiltro {
+  inicio?: string | undefined;
+  fim?: string | undefined;
+}
+
+/**
+ * Loads every record within the date range. Categorical filters (prensa, turno, liga,
+ * ferramenta base) are applied in memory with `aplicarFiltros`, so they react instantly
+ * and can drive cascading options.
+ */
+export async function fetchProducao(f: PeriodoFiltro): Promise<RegistroProducao[]> {
+  const pagina = (from: number, count = false) => {
     let q = supabase
       .from("vw_producao_extrusao")
-      .select(COLUMNS)
+      .select(COLUMNS, count ? { count: "exact" } : undefined)
       .order("id", { ascending: true })
       .range(from, from + PAGE - 1);
     if (f.inicio) q = q.gte("data_producao", f.inicio);
     if (f.fim) q = q.lte("data_producao", f.fim);
-    if (f.prensa && f.prensa !== "todas") q = q.eq("prensa_id", f.prensa);
-    if (f.turno && f.turno !== "todos") q = q.eq("turno", f.turno);
-    const { data, error } = await q;
-    if (error) throw new Error(error.message);
-    const page = (data ?? []) as unknown as RegistroProducao[];
-    all.push(...page);
-    if (page.length < PAGE) break;
+    return q;
+  };
+  const first = await pagina(0, true);
+  if (first.error) throw new Error(first.error.message);
+  const all = [...((first.data ?? []) as unknown as RegistroProducao[])];
+  const total = first.count ?? all.length;
+  const offsets: number[] = [];
+  for (let from = PAGE; from < total; from += PAGE) offsets.push(from);
+  const rest = await Promise.all(offsets.map((o) => pagina(o)));
+  for (const r of rest) {
+    if (r.error) throw new Error(r.error.message);
+    all.push(...((r.data ?? []) as unknown as RegistroProducao[]));
   }
   return all;
+}
+
+// ---------- In-memory filters & cascading options ----------
+
+type CampoCategorico = "prensa" | "turno" | "liga" | "ferramentaBase";
+
+const valorCampo = (r: RegistroProducao, c: CampoCategorico): string | null => {
+  const v = c === "prensa" ? r.prensa_id : c === "turno" ? r.turno : c === "liga" ? r.liga : r.ferramenta_base;
+  const t = v?.trim();
+  return t ? t : null;
+};
+
+const passa = (r: RegistroProducao, f: Filtros, ignorar?: CampoCategorico) =>
+  (["prensa", "turno", "liga", "ferramentaBase"] as const).every((c) => {
+    if (c === ignorar) return true;
+    const sel = f[c];
+    if (!sel || sel === "todas" || sel === "todos") return true;
+    return valorCampo(r, c) === sel;
+  });
+
+/** Applies prensa, turno, liga and ferramenta base filters (dates are already applied by the query). */
+export function aplicarFiltros(rows: RegistroProducao[], f: Filtros): RegistroProducao[] {
+  return rows.filter((r) => passa(r, f));
+}
+
+export interface OpcoesFiltro {
+  prensa: string[];
+  turno: string[];
+  liga: string[];
+  ferramentaBase: string[];
+}
+
+const ordemNatural = (a: string, b: string) => a.localeCompare(b, "pt-BR", { numeric: true });
+
+/**
+ * Cascading options: each filter lists only values that exist among records matching
+ * all the *other* selected filters. The currently selected value is always kept so it can be seen and cleared.
+ */
+export function opcoesCascata(rows: RegistroProducao[], f: Filtros): OpcoesFiltro {
+  const campos = ["prensa", "turno", "liga", "ferramentaBase"] as const;
+  const sets = { prensa: new Set<string>(), turno: new Set<string>(), liga: new Set<string>(), ferramentaBase: new Set<string>() };
+  for (const r of rows) {
+    for (const c of campos) {
+      const v = valorCampo(r, c);
+      if (v && passa(r, f, c)) sets[c].add(v);
+    }
+  }
+  for (const c of campos) {
+    const sel = f[c];
+    if (sel && sel !== "todas" && sel !== "todos") sets[c].add(sel);
+  }
+  return {
+    prensa: [...sets.prensa].sort(ordemNatural),
+    turno: [...sets.turno].sort(ordemNatural),
+    liga: [...sets.liga].sort(ordemNatural),
+    ferramentaBase: [...sets.ferramentaBase].sort(ordemNatural),
+  };
+}
+
+// ---------- Detail table: quick search & sorting ----------
+
+export type ColunaApontamento =
+  | "produto"
+  | "ferramenta"
+  | "data"
+  | "fusao"
+  | "tempo_min"
+  | "peso_liquido_kg"
+  | "prod_serra_kgh";
+
+export type DirecaoOrdem = "asc" | "desc";
+
+const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Quick search over the visible text columns (produto, ferramenta, data, fusão). Case- and accent-insensitive. */
+export function buscarApontamentos(rows: RegistroProducao[], termo: string): RegistroProducao[] {
+  const t = normalizar(termo.trim());
+  if (!t) return rows;
+  return rows.filter((r) => {
+    const data = r.data_producao ? `${formatDateBR(r.data_producao)} ${r.data_producao}` : (r.data_apontamento ?? "");
+    const alvo = [r.produto, r.ferramenta, r.fusao, data].filter(Boolean).join(" ");
+    return normalizar(alvo).includes(t);
+  });
+}
+
+const valorOrdem = (r: RegistroProducao, c: ColunaApontamento): string | number | null => {
+  switch (c) {
+    case "data":
+      return r.data_producao ?? r.data_apontamento;
+    case "tempo_min":
+    case "peso_liquido_kg":
+    case "prod_serra_kgh":
+      return r[c] == null ? null : Number(r[c]);
+    default:
+      return r[c]?.trim() || null;
+  }
+};
+
+/** Sorts by a table column; empty values always go last, ties keep the original order. */
+export function ordenarApontamentos(
+  rows: RegistroProducao[],
+  coluna: ColunaApontamento,
+  direcao: DirecaoOrdem,
+): RegistroProducao[] {
+  const sinal = direcao === "asc" ? 1 : -1;
+  return rows
+    .map((r, i) => ({ r, i, v: valorOrdem(r, coluna) }))
+    .sort((a, b) => {
+      if (a.v == null && b.v == null) return a.i - b.i;
+      if (a.v == null) return 1;
+      if (b.v == null) return -1;
+      const cmp =
+        typeof a.v === "number" && typeof b.v === "number"
+          ? a.v - b.v
+          : ordemNatural(String(a.v), String(b.v));
+      return cmp !== 0 ? cmp * sinal : a.i - b.i;
+    })
+    .map((x) => x.r);
 }
 
 export async function fetchPeriodoDisponivel(): Promise<{ min: string | null; max: string | null }> {
@@ -133,10 +280,10 @@ export async function fetchPeriodoDisponivel(): Promise<{ min: string | null; ma
   };
 }
 
-export const producaoQueryOptions = (f: FiltrosPatch) =>
+export const producaoQueryOptions = (f: PeriodoFiltro) =>
   queryOptions({
-    queryKey: ["producao_extrusao", f.inicio ?? null, f.fim ?? null, f.prensa ?? "todas", f.turno ?? "todos"],
-    queryFn: () => fetchProducao(f),
+    queryKey: ["producao_extrusao", f.inicio ?? null, f.fim ?? null],
+    queryFn: () => fetchProducao({ inicio: f.inicio, fim: f.fim }),
     staleTime: 60_000,
   });
 
