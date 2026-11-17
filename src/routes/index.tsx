@@ -20,6 +20,7 @@ import {
 
 import { ApontamentosTable } from "@/components/dashboard/ApontamentosTable";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import { ExportarPdfDialog } from "@/components/dashboard/ExportarPdfDialog";
 import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/KpiCard";
 import { PanelSlot } from "@/components/dashboard/PanelSlot";
 import { EficienciaChart } from "@/components/dashboard/charts/EficienciaChart";
@@ -35,12 +36,15 @@ import {
   aplicarFiltros,
   computeKpis,
   opcoesCascata,
+  formatDataHora,
   formatDateBR,
   formatDec1,
+  granularidadeDe,
   formatKg,
   parseFiltros,
   periodoQueryOptions,
   producaoQueryOptions,
+  ultimaAtualizacaoQueryOptions,
   type Filtros,
   type FiltrosPatch,
   type MetricaPeso,
@@ -54,6 +58,7 @@ export const Route = createFileRoute("/")({
     await Promise.all([
       context.queryClient.ensureQueryData(producaoQueryOptions(deps)),
       context.queryClient.ensureQueryData(periodoQueryOptions()),
+      context.queryClient.ensureQueryData(ultimaAtualizacaoQueryOptions()),
     ]);
   },
   head: () => ({
@@ -94,6 +99,9 @@ function Dashboard() {
   const filtros = Route.useSearch();
   const { data: periodoRows } = useSuspenseQuery(producaoQueryOptions(filtros));
   const { data: periodo } = useSuspenseQuery(periodoQueryOptions());
+  const { data: ultimoRegistro } = useSuspenseQuery(ultimaAtualizacaoQueryOptions());
+  const ultimaAtualizacao = ultimoRegistro ? formatDataHora(ultimoRegistro) : null;
+  const granularidade = granularidadeDe(filtros);
   const { onChange, onReset } = useFiltroNav();
   const rows = useMemo(() => aplicarFiltros(periodoRows, filtros), [periodoRows, filtros]);
   const opcoes = useMemo(() => opcoesCascata(periodoRows, filtros), [periodoRows, filtros]);
@@ -115,6 +123,16 @@ function Dashboard() {
         opcoes={opcoes}
         onChange={onChange}
         onReset={onReset}
+        ultimaAtualizacao={ultimaAtualizacao}
+        acoes={
+          <ExportarPdfDialog
+            rows={rows}
+            filtros={filtros}
+            periodo={{ inicio: filtros.inicio ?? periodo.min, fim: filtros.fim ?? periodo.max }}
+            ultimaAtualizacao={ultimaAtualizacao}
+            metrica={metrica}
+          />
+        }
       />
 
       <main className="mx-auto max-w-[1600px] space-y-6 px-6 py-6">
@@ -155,11 +173,11 @@ function Dashboard() {
             hint="Soma do peso líquido após serra"
           />
           <KpiCard
-            label="Média Produtividade Serra"
-            value={kpis.mediaProdutividadeSerra == null ? "—" : formatDec1(kpis.mediaProdutividadeSerra)}
+            label="Produtividade Média"
+            value={kpis.produtividadeMedia == null ? "—" : formatDec1(kpis.produtividadeMedia)}
             unit="kg/h"
             icon={Gauge}
-            hint="Média dos apontamentos"
+            hint="Peso líquido total × 60 ÷ tempo total (min)"
           />
           <KpiCard
             label="Eficiência Média Serra"
@@ -173,13 +191,13 @@ function Dashboard() {
 
         <div className="grid gap-4 lg:grid-cols-3">
           <PanelSlot
-            title="Produção diária por prensa"
-            description={`Peso ${metrica === "liquido" ? "líquido" : "bruto"} por dia de apontamento (kg)`}
+            title={granularidade === "mes" ? "Produção mensal por prensa" : "Produção diária por prensa"}
+            description={`Peso ${metrica === "liquido" ? "líquido" : "bruto"} por ${granularidade === "mes" ? "mês" : "dia"} de apontamento (kg)${granularidade === "mes" ? " · escolha uma data para ver por dia" : ""}`}
             icon={LineChart}
             className="lg:col-span-2"
             actions={<MetricaToggle value={metrica} onChange={setMetrica} />}
           >
-            <ProducaoDiariaChart rows={rows} metrica={metrica} />
+            <ProducaoDiariaChart rows={rows} metrica={metrica} granularidade={granularidade} />
           </PanelSlot>
           <PanelSlot
             title="Mix de produção"

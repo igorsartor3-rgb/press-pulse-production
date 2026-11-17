@@ -107,6 +107,7 @@ export type Database = {
         Row: {
           cor: string | null
           data_apontamento: string | null
+          data_producao: string | null
           data_sequencia: string | null
           ferramenta: string | null
           ferramenta_base: string | null
@@ -126,6 +127,7 @@ export type Database = {
           tarugo_1_qtd: number | null
           tarugo_2_qtd: number | null
           tempo_min: number | null
+          timestamp: string | null
           tipo_perfil: string | null
           turno: string | null
           unidade_negocio: string | null
@@ -134,6 +136,7 @@ export type Database = {
         Insert: {
           cor?: string | null
           data_apontamento?: string | null
+          data_producao?: never
           data_sequencia?: string | null
           ferramenta?: string | null
           ferramenta_base?: string | null
@@ -153,6 +156,7 @@ export type Database = {
           tarugo_1_qtd?: number | null
           tarugo_2_qtd?: number | null
           tempo_min?: number | null
+          timestamp?: string | null
           tipo_perfil?: string | null
           turno?: string | null
           unidade_negocio?: string | null
@@ -161,6 +165,7 @@ export type Database = {
         Update: {
           cor?: string | null
           data_apontamento?: string | null
+          data_producao?: never
           data_sequencia?: string | null
           ferramenta?: string | null
           ferramenta_base?: string | null
@@ -180,6 +185,7 @@ export type Database = {
           tarugo_1_qtd?: number | null
           tarugo_2_qtd?: number | null
           tempo_min?: number | null
+          timestamp?: string | null
           tipo_perfil?: string | null
           turno?: string | null
           unidade_negocio?: string | null

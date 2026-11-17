@@ -9,7 +9,11 @@ import {
   distribuicaoPorTurno,
   eficienciaDiaria,
   parseFiltros,
-  producaoDiariaPorPrensa,
+  producaoPorPeriodo,
+  formatDataHora,
+  formatMesAno,
+  granularidadeDe,
+  resumoPor,
   produtividadePorPrensa,
   type RegistroProducao,
 } from "./extrusao";
@@ -23,9 +27,9 @@ const row = (p: Partial<RegistroProducao>): RegistroProducao => ({
 
 describe("computeKpis", () => {
   const rows = [
-    row({ peso_bruto_kg: 1000, peso_liquido_kg: 900, prod_serra_kgh: 1200 }),
-    row({ peso_bruto_kg: 500, peso_liquido_kg: 400, prod_serra_kgh: 800 }),
-    row({ peso_bruto_kg: 500, peso_liquido_kg: 500, prod_serra_kgh: null }),
+    row({ peso_bruto_kg: 1000, peso_liquido_kg: 900, tempo_min: 30, prod_serra_kgh: 1800 }),
+    row({ peso_bruto_kg: 500, peso_liquido_kg: 400, tempo_min: 60, prod_serra_kgh: 400 }),
+    row({ peso_bruto_kg: 500, peso_liquido_kg: 500, tempo_min: 30, prod_serra_kgh: 1000 }),
   ];
 
   it("soma peso bruto total", () => {
@@ -36,8 +40,9 @@ describe("computeKpis", () => {
     expect(computeKpis(rows).pesoLiquidoTotal).toBe(1800);
   });
 
-  it("média da produtividade da serra ignora registros vazios", () => {
-    expect(computeKpis(rows).mediaProdutividadeSerra).toBe(1000);
+  it("produtividade média é ponderada: Σ líquido × 60 ÷ Σ tempo (não a média simples)", () => {
+    // 1800 kg × 60 ÷ 120 min = 900 kg/h; a média simples de prod_serra_kgh daria 1066,7.
+    expect(computeKpis(rows).produtividadeMedia).toBe(900);
   });
 
   it("eficiência da serra = líquido / bruto × 100", () => {
@@ -47,7 +52,7 @@ describe("computeKpis", () => {
   it("sem dados não gera eficiência nem média", () => {
     const k = computeKpis([]);
     expect(k.eficienciaSerra).toBeNull();
-    expect(k.mediaProdutividadeSerra).toBeNull();
+    expect(k.produtividadeMedia).toBeNull();
   });
 });
 
@@ -60,23 +65,62 @@ describe("parseFiltros", () => {
   });
 });
 
-describe("producaoDiariaPorPrensa", () => {
+describe("producaoPorPeriodo", () => {
   const rows = [
     row({ data_producao: "2026-01-06", prensa_id: "P1", peso_liquido_kg: 100, peso_bruto_kg: 120 }),
     row({ data_producao: "2026-01-05", prensa_id: "P2", peso_liquido_kg: 50, peso_bruto_kg: 60 }),
     row({ data_producao: "2026-01-05", prensa_id: "P1", peso_liquido_kg: 30, peso_bruto_kg: 40 }),
-    row({ data_producao: "2026-01-05", prensa_id: "P1", peso_liquido_kg: 20, peso_bruto_kg: 25 }),
+    row({ data_producao: "2026-02-03", prensa_id: "P1", peso_liquido_kg: 20, peso_bruto_kg: 25 }),
   ];
 
-  it("agrupa por dia e prensa, em ordem de data", () => {
-    expect(producaoDiariaPorPrensa(rows)).toEqual([
-      { data: "2026-01-05", P1: 50, P2: 50, total: 100 },
-      { data: "2026-01-06", P1: 100, P2: 0, total: 100 },
+  it("por dia: agrupa por dia e prensa, em ordem de data", () => {
+    expect(producaoPorPeriodo(rows, "liquido", "dia")).toEqual([
+      { chave: "2026-01-05", P1: 30, P2: 50, total: 80 },
+      { chave: "2026-01-06", P1: 100, P2: 0, total: 100 },
+      { chave: "2026-02-03", P1: 20, P2: 0, total: 20 },
     ]);
   });
 
-  it("usa peso bruto quando pedido", () => {
-    expect(producaoDiariaPorPrensa(rows, "bruto")[0]).toEqual({ data: "2026-01-05", P1: 65, P2: 60, total: 125 });
+  it("por mês: soma todos os dias do mês", () => {
+    expect(producaoPorPeriodo(rows, "bruto", "mes")).toEqual([
+      { chave: "2026-01", P1: 160, P2: 60, total: 220 },
+      { chave: "2026-02", P1: 25, P2: 0, total: 25 },
+    ]);
+  });
+
+  it("sem filtro de data a visão é mensal; com data inicial ou final vira diária", () => {
+    expect(granularidadeDe({})).toBe("mes");
+    expect(granularidadeDe({ prensa: "P1" })).toBe("mes");
+    expect(granularidadeDe({ inicio: "2026-02-01" })).toBe("dia");
+    expect(granularidadeDe({ fim: "2026-02-28" })).toBe("dia");
+  });
+
+  it("rótulo do mês no formato Jan/26", () => {
+    expect(formatMesAno("2026-01")).toBe("Jan/26");
+    expect(formatMesAno("2026-02")).toBe("Fev/26");
+  });
+});
+
+describe("formatDataHora", () => {
+  it("mostra a última atualização no horário de Brasília", () => {
+    expect(formatDataHora("2026-11-16T13:32:11.839647+00:00")).toBe("16/11/2026 às 10:32");
+  });
+});
+
+describe("resumoPor", () => {
+  it("resume por prensa com eficiência e produtividade ponderada", () => {
+    const r = resumoPor(
+      [
+        row({ prensa_id: "P1", peso_bruto_kg: 200, peso_liquido_kg: 180, tempo_min: 60 }),
+        row({ prensa_id: "P1", peso_bruto_kg: 100, peso_liquido_kg: 90, tempo_min: 30 }),
+        row({ prensa_id: "P2", peso_bruto_kg: 100, peso_liquido_kg: 90, tempo_min: 0 }),
+      ],
+      "prensa_id",
+    );
+    expect(r.map((x) => [x.nome, x.registros, x.pesoLiquido, x.eficiencia, x.produtividade, x.participacao])).toEqual([
+      ["P1", 2, 270, 90, 180, 75],
+      ["P2", 1, 90, 90, null, 25],
+    ]);
   });
 });
 

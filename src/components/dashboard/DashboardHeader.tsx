@@ -1,4 +1,5 @@
-import { Factory, RotateCcw } from "lucide-react";
+import type { ReactNode } from "react";
+import { Clock, Factory, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,9 +12,12 @@ interface DashboardHeaderProps {
   opcoes: OpcoesFiltro;
   onChange: (patch: FiltrosPatch) => void;
   onReset: () => void;
+  /** Already formatted "DD/MM/AAAA às HH:MM", or null when unknown. */
+  ultimaAtualizacao: string | null;
+  acoes?: ReactNode;
 }
 
-export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset }: DashboardHeaderProps) {
+export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset, ultimaAtualizacao, acoes }: DashboardHeaderProps) {
   // With no date filter, the inputs show the full available range (the default view).
   const inicio = filtros.inicio ?? periodo.min ?? "";
   const fim = filtros.fim ?? periodo.max ?? "";
@@ -31,10 +35,18 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset }:
               Dashboard ESAF <span className="text-muted-foreground">-</span>{" "}
               <span className="text-gradient-primary">Extrusão</span>
             </h1>
-            <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="inline-block size-1.5 rounded-full bg-success animate-pulse-dot" />
-              Monitoramento de produção · Alumínio
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+              <span className="flex items-center gap-2">
+                <span className="inline-block size-1.5 rounded-full bg-success animate-pulse-dot" />
+                Monitoramento de produção · Alumínio
+              </span>
+              {ultimaAtualizacao && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-2.5 py-0.5 font-mono text-[11px]">
+                  <Clock className="size-3 text-steel" />
+                  Última atualização: <span className="text-foreground">{ultimaAtualizacao}</span>
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -111,6 +123,7 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset }:
             <RotateCcw className="size-3.5" />
             Limpar
           </Button>
+          {acoes}
         </div>
       </div>
     </header>

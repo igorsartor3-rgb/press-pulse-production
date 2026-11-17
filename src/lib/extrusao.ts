@@ -41,7 +41,8 @@ export interface Kpis {
   registros: number;
   pesoBrutoTotal: number;
   pesoLiquidoTotal: number;
-  mediaProdutividadeSerra: number | null;
+  /** Weighted productivity: Σ peso líquido × 60 ÷ Σ tempo_min (kg/h). */
+  produtividadeMedia: number | null;
   eficienciaSerra: number | null;
 }
 
@@ -74,30 +75,29 @@ export function parseFiltros(search: Record<string, unknown>): Filtros {
 /**
  * KPI rules:
  * - Peso bruto / líquido: soma simples.
- * - Média de produtividade da serra: média aritmética de prod_serra_kgh (ignora vazios).
+ * - Produtividade média: ponderada pelo tempo = Σ peso líquido × 60 ÷ Σ tempo_min (não é média simples).
  * - Eficiência da serra: Σ peso líquido / Σ peso bruto × 100.
  */
 export function computeKpis(rows: RegistroProducao[]): Kpis {
   let bruto = 0;
   let liquido = 0;
-  let somaSerra = 0;
-  let nSerra = 0;
+  let tempo = 0;
   for (const r of rows) {
     bruto += Number(r.peso_bruto_kg ?? 0);
     liquido += Number(r.peso_liquido_kg ?? 0);
-    if (r.prod_serra_kgh != null) {
-      somaSerra += Number(r.prod_serra_kgh);
-      nSerra += 1;
-    }
+    tempo += Number(r.tempo_min ?? 0);
   }
   return {
     registros: rows.length,
     pesoBrutoTotal: bruto,
     pesoLiquidoTotal: liquido,
-    mediaProdutividadeSerra: nSerra > 0 ? somaSerra / nSerra : null,
+    produtividadeMedia: tempo > 0 ? (liquido * 60) / tempo : null,
     eficienciaSerra: bruto > 0 ? (liquido / bruto) * 100 : null,
   };
 }
+
+/** Source view: per-record prod_serra_kgh recalculated from weight and time, plus the parsed production date. */
+const FONTE = "vw_producao_calculada";
 
 const COLUMNS =
   "id,data_producao,data_apontamento,prensa_id,turno,produto,op,ferramenta,ferramenta_base,fusao,liga,tipo_perfil,tempo_min,peso_bruto_kg,peso_liquido_kg,peso_liquido_nominal_kg,prod_prensa_kgh,prod_serra_kgh,real_perc";
@@ -117,7 +117,7 @@ export interface PeriodoFiltro {
 export async function fetchProducao(f: PeriodoFiltro): Promise<RegistroProducao[]> {
   const pagina = (from: number, count = false) => {
     let q = supabase
-      .from("vw_producao_extrusao")
+      .from(FONTE)
       .select(COLUMNS, count ? { count: "exact" } : undefined)
       .order("id", { ascending: true })
       .range(from, from + PAGE - 1);
@@ -260,13 +260,13 @@ export function ordenarApontamentos(
 export async function fetchPeriodoDisponivel(): Promise<{ min: string | null; max: string | null }> {
   const [minRes, maxRes] = await Promise.all([
     supabase
-      .from("vw_producao_extrusao")
+      .from(FONTE)
       .select("data_producao")
       .not("data_producao", "is", null)
       .order("data_producao", { ascending: true })
       .limit(1),
     supabase
-      .from("vw_producao_extrusao")
+      .from(FONTE)
       .select("data_producao")
       .not("data_producao", "is", null)
       .order("data_producao", { ascending: false })
@@ -279,6 +279,25 @@ export async function fetchPeriodoDisponivel(): Promise<{ min: string | null; ma
     max: maxRes.data?.[0]?.data_producao ?? null,
   };
 }
+
+/** Most recent record write time (ISO timestamp), or null when the table is empty. */
+export async function fetchUltimaAtualizacao(): Promise<string | null> {
+  const { data, error } = await supabase
+    .from(FONTE)
+    .select("timestamp")
+    .not("timestamp", "is", null)
+    .order("timestamp", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return (data?.[0]?.timestamp as string | undefined) ?? null;
+}
+
+export const ultimaAtualizacaoQueryOptions = () =>
+  queryOptions({
+    queryKey: ["producao_extrusao", "ultima_atualizacao"],
+    queryFn: fetchUltimaAtualizacao,
+    staleTime: 60_000,
+  });
 
 export const producaoQueryOptions = (f: PeriodoFiltro) =>
   queryOptions({
@@ -304,12 +323,34 @@ export const formatDateBR = (iso: string) => {
   return `${d}/${m}/${y}`;
 };
 
+const dataHoraSP = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** "DD/MM/AAAA às HH:MM" in Brasília time (fixed zone so server and browser render the same text). */
+export function formatDataHora(iso: string): string {
+  const parts = dataHoraSP.formatToParts(new Date(iso));
+  const v = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${v("day")}/${v("month")}/${v("year")} às ${v("hour")}:${v("minute")}`;
+}
+
 // ---------- Chart aggregations ----------
 
 export type MetricaPeso = "liquido" | "bruto";
 
-export interface PontoDiario {
-  data: string; // yyyy-mm-dd
+export type Granularidade = "dia" | "mes";
+
+/** Overview (no date filter) groups by month; any date filter switches to individual days. */
+export const granularidadeDe = (f: Filtros): Granularidade => (f.inicio || f.fim ? "dia" : "mes");
+
+export interface PontoProducao {
+  chave: string; // yyyy-mm-dd (dia) ou yyyy-mm (mês)
   P1: number;
   P2: number;
   total: number;
@@ -318,19 +359,73 @@ export interface PontoDiario {
 const pesoDe = (r: RegistroProducao, m: MetricaPeso) =>
   Number((m === "bruto" ? r.peso_bruto_kg : r.peso_liquido_kg) ?? 0);
 
-/** Daily production per press (kg), sorted by date. Days with data for only one press get 0 for the other. */
-export function producaoDiariaPorPrensa(rows: RegistroProducao[], metrica: MetricaPeso = "liquido"): PontoDiario[] {
-  const map = new Map<string, PontoDiario>();
+/** Production per press (kg) per day or month, sorted chronologically. Missing press in a bucket gets 0. */
+export function producaoPorPeriodo(
+  rows: RegistroProducao[],
+  metrica: MetricaPeso = "liquido",
+  granularidade: Granularidade = "dia",
+): PontoProducao[] {
+  const map = new Map<string, PontoProducao>();
   for (const r of rows) {
     if (!r.data_producao) continue;
-    const p = map.get(r.data_producao) ?? { data: r.data_producao, P1: 0, P2: 0, total: 0 };
+    const chave = granularidade === "mes" ? r.data_producao.slice(0, 7) : r.data_producao;
+    const p = map.get(chave) ?? { chave, P1: 0, P2: 0, total: 0 };
     const v = pesoDe(r, metrica);
     if (r.prensa_id === "P1") p.P1 += v;
     else if (r.prensa_id === "P2") p.P2 += v;
     p.total += v;
-    map.set(r.data_producao, p);
+    map.set(chave, p);
   }
-  return [...map.values()].sort((a, b) => a.data.localeCompare(b.data));
+  return [...map.values()].sort((a, b) => a.chave.localeCompare(b.chave));
+}
+
+const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
+/** "2026-01" → "Jan/26". */
+export const formatMesAno = (chave: string) => {
+  const [y, m] = chave.split("-");
+  return `${MESES[Number(m) - 1] ?? m}/${y?.slice(2)}`;
+};
+
+/** Axis/tooltip label for a production bucket key. */
+export const rotuloPeriodo = (chave: string, g: Granularidade, curto = false) =>
+  g === "mes" ? formatMesAno(chave) : curto ? formatDateBR(chave).slice(0, 5) : formatDateBR(chave);
+
+export interface LinhaResumo {
+  nome: string;
+  registros: number;
+  pesoBruto: number;
+  pesoLiquido: number;
+  eficiencia: number | null;
+  produtividade: number | null;
+  participacao: number;
+}
+
+/** Summary per press or alloy using the same formulas as the KPIs; sorted by net weight desc. */
+export function resumoPor(rows: RegistroProducao[], campo: "prensa_id" | "liga"): LinhaResumo[] {
+  const map = new Map<string, { registros: number; bruto: number; liquido: number; tempo: number }>();
+  let total = 0;
+  for (const r of rows) {
+    const nome = r[campo]?.trim() || "Não informado";
+    const cur = map.get(nome) ?? { registros: 0, bruto: 0, liquido: 0, tempo: 0 };
+    cur.registros += 1;
+    cur.bruto += Number(r.peso_bruto_kg ?? 0);
+    cur.liquido += Number(r.peso_liquido_kg ?? 0);
+    cur.tempo += Number(r.tempo_min ?? 0);
+    total += Number(r.peso_liquido_kg ?? 0);
+    map.set(nome, cur);
+  }
+  return [...map.entries()]
+    .map(([nome, x]) => ({
+      nome,
+      registros: x.registros,
+      pesoBruto: x.bruto,
+      pesoLiquido: x.liquido,
+      eficiencia: x.bruto > 0 ? (x.liquido / x.bruto) * 100 : null,
+      produtividade: x.tempo > 0 ? (x.liquido * 60) / x.tempo : null,
+      participacao: total > 0 ? (x.liquido / total) * 100 : 0,
+    }))
+    .sort((a, b) => b.pesoLiquido - a.pesoLiquido || ordemNatural(a.nome, b.nome));
 }
 
 export interface FatiaDistribuicao {
