@@ -48,7 +48,7 @@ const M = 14; // page margin (mm)
 const dec = (v: number | null) => (v == null ? "-" : formatDec1(v));
 
 export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const larg = W - M * 2;
@@ -117,10 +117,10 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
     doc.setFontSize(7.5);
     doc.setTextColor(...COR.suave);
     doc.text(`${k.toUpperCase()}:`, cx, cy);
+    const kw = doc.getTextWidth(`${k.toUpperCase()}:`) + 1.8;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.5);
     doc.setTextColor(...COR.texto);
-    const kw = doc.getTextWidth(`${k.toUpperCase()}: `) * (8.5 / 7.5);
     doc.text(doc.splitTextToSize(v, colW - kw - 6)[0] ?? v, cx + kw, cy);
   });
   y += 26;
@@ -213,7 +213,7 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
       ]),
       ...estiloTabela(7),
       columnStyles: {
-        0: { cellWidth: 62 },
+        0: { cellWidth: 70, overflow: "ellipsize" },
         4: { halign: "right" },
         5: { halign: "right" },
         6: { halign: "right" },
@@ -344,7 +344,8 @@ function desenharGrafico(
 
   // Legenda
   const ly = y0 + h + 3;
-  (["P1", "P2"] as const).forEach((s, i) => {
+  const series = (["P1", "P2"] as const).filter((s) => pontos.some((p) => p[s] > 0));
+  series.forEach((s, i) => {
     const total = pontos.reduce((acc, p) => acc + p[s], 0);
     const lx = px + i * 55;
     doc.setFillColor(...(s === "P1" ? COR.ambar : COR.aco));
