@@ -42,13 +42,15 @@ import {
   granularidadeDe,
   formatKg,
   parseFiltros,
-  periodoQueryOptions,
-  producaoQueryOptions,
-  ultimaAtualizacaoQueryOptions,
   type Filtros,
   type FiltrosPatch,
   type MetricaPeso,
 } from "@/lib/extrusao";
+import {
+  periodoQueryOptions,
+  producaoQueryOptions,
+  ultimaAtualizacaoQueryOptions,
+} from "@/lib/producao-queries";
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): Filtros => parseFiltros(search),

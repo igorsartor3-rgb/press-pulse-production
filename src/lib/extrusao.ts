@@ -1,5 +1,3 @@
-import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 
 export type PrensaFiltro = "todas" | "P1" | "P2";
 export type TurnoFiltro = "todos" | "1" | "2" | "3";
@@ -94,49 +92,6 @@ export function computeKpis(rows: RegistroProducao[]): Kpis {
     produtividadeMedia: tempo > 0 ? (liquido * 60) / tempo : null,
     eficienciaSerra: bruto > 0 ? (liquido / bruto) * 100 : null,
   };
-}
-
-/** Source view: per-record prod_serra_kgh recalculated from weight and time, plus the parsed production date. */
-const FONTE = "vw_producao_calculada";
-
-const COLUMNS =
-  "id,data_producao,data_apontamento,prensa_id,turno,produto,op,ferramenta,ferramenta_base,fusao,liga,tipo_perfil,tempo_min,peso_bruto_kg,peso_liquido_kg,peso_liquido_nominal_kg,prod_prensa_kgh,prod_serra_kgh,real_perc";
-
-const PAGE = 1000;
-
-export interface PeriodoFiltro {
-  inicio?: string | undefined;
-  fim?: string | undefined;
-}
-
-/**
- * Loads every record within the date range. Categorical filters (prensa, turno, liga,
- * ferramenta base) are applied in memory with `aplicarFiltros`, so they react instantly
- * and can drive cascading options.
- */
-export async function fetchProducao(f: PeriodoFiltro): Promise<RegistroProducao[]> {
-  const pagina = (from: number, count = false) => {
-    let q = supabase
-      .from(FONTE)
-      .select(COLUMNS, count ? { count: "exact" } : undefined)
-      .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (f.inicio) q = q.gte("data_producao", f.inicio);
-    if (f.fim) q = q.lte("data_producao", f.fim);
-    return q;
-  };
-  const first = await pagina(0, true);
-  if (first.error) throw new Error(first.error.message);
-  const all = [...((first.data ?? []) as unknown as RegistroProducao[])];
-  const total = first.count ?? all.length;
-  const offsets: number[] = [];
-  for (let from = PAGE; from < total; from += PAGE) offsets.push(from);
-  const rest = await Promise.all(offsets.map((o) => pagina(o)));
-  for (const r of rest) {
-    if (r.error) throw new Error(r.error.message);
-    all.push(...((r.data ?? []) as unknown as RegistroProducao[]));
-  }
-  return all;
 }
 
 // ---------- In-memory filters & cascading options ----------
@@ -256,62 +211,6 @@ export function ordenarApontamentos(
     })
     .map((x) => x.r);
 }
-
-export async function fetchPeriodoDisponivel(): Promise<{ min: string | null; max: string | null }> {
-  const [minRes, maxRes] = await Promise.all([
-    supabase
-      .from(FONTE)
-      .select("data_producao")
-      .not("data_producao", "is", null)
-      .order("data_producao", { ascending: true })
-      .limit(1),
-    supabase
-      .from(FONTE)
-      .select("data_producao")
-      .not("data_producao", "is", null)
-      .order("data_producao", { ascending: false })
-      .limit(1),
-  ]);
-  if (minRes.error) throw new Error(minRes.error.message);
-  if (maxRes.error) throw new Error(maxRes.error.message);
-  return {
-    min: minRes.data?.[0]?.data_producao ?? null,
-    max: maxRes.data?.[0]?.data_producao ?? null,
-  };
-}
-
-/** Most recent record write time (ISO timestamp), or null when the table is empty. */
-export async function fetchUltimaAtualizacao(): Promise<string | null> {
-  const { data, error } = await supabase
-    .from(FONTE)
-    .select("timestamp")
-    .not("timestamp", "is", null)
-    .order("timestamp", { ascending: false })
-    .limit(1);
-  if (error) throw new Error(error.message);
-  return (data?.[0]?.timestamp as string | undefined) ?? null;
-}
-
-export const ultimaAtualizacaoQueryOptions = () =>
-  queryOptions({
-    queryKey: ["producao_extrusao", "ultima_atualizacao"],
-    queryFn: fetchUltimaAtualizacao,
-    staleTime: 60_000,
-  });
-
-export const producaoQueryOptions = (f: PeriodoFiltro) =>
-  queryOptions({
-    queryKey: ["producao_extrusao", f.inicio ?? null, f.fim ?? null],
-    queryFn: () => fetchProducao({ inicio: f.inicio, fim: f.fim }),
-    staleTime: 60_000,
-  });
-
-export const periodoQueryOptions = () =>
-  queryOptions({
-    queryKey: ["producao_extrusao", "periodo"],
-    queryFn: fetchPeriodoDisponivel,
-    staleTime: 5 * 60_000,
-  });
 
 const nf0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
