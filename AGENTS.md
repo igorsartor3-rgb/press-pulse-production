@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
+- Production data is read only through server functions in `src/lib/producao.functions.ts` (service-role client inside handlers); anon/authenticated have no grants or policies on the table or views, so the public key can't read the DB directly. Don't add a public SELECT policy back.
 - Dashboard reads production data from the `vw_producao_calculada` view (recalculated per-record `prod_serra_kgh`, plus `timestamp` and a real `data_producao` date parsed from text `data_apontamento`), never filtering dates on the raw text column — text dates can't be range-filtered.
 - KPI math lives in pure functions in `src/lib/extrusao.ts` with tests beside it, so formulas stay verifiable and reusable by future charts.
 - Global filters live in URL search params on `/` (validated by `parseFiltros`), so views are shareable. Only the date range is queried (loader prefetches per range); prensa/turno/liga/ferramenta base are applied in memory via `aplicarFiltros`/`opcoesCascata`, so filters react instantly and cascade.
