@@ -18,7 +18,7 @@ import type { BlocoRelatorio } from "@/lib/relatorio-pdf";
 const BLOCOS: { id: BlocoRelatorio; label: string; desc: string }[] = [
   { id: "kpis", label: "KPIs principais", desc: "Peso bruto, peso líquido, produtividade e eficiência" },
   { id: "grafico", label: "Gráfico de produção", desc: "Produção por prensa no período (mensal ou diária)" },
-  { id: "resumo", label: "Resumo por liga/prensa", desc: "Totais, participação, eficiência e produtividade" },
+  { id: "resumo", label: "Resumo por liga/prensa", desc: "Blocos separados por prensa (P1, P2), com detalhe por liga" },
   { id: "tabela", label: "Tabela de apontamentos", desc: "Todos os apontamentos filtrados" },
 ];
 

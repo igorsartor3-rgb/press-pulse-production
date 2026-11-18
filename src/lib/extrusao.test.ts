@@ -15,6 +15,7 @@ import {
   granularidadeDe,
   resumoPor,
   produtividadePorPrensa,
+  alternarValor,
   type RegistroProducao,
 } from "./extrusao";
 
@@ -175,18 +176,22 @@ describe("distribuicaoPorTurno", () => {
 });
 
 describe("produtividadePorPrensa", () => {
-  it("média de prod_prensa_kgh por prensa, ignorando vazios", () => {
+  it("ponderada por prensa = Σ líquido × 60 ÷ Σ tempo (igual ao KPI)", () => {
     expect(
       produtividadePorPrensa([
-        row({ prensa_id: "P1", prod_prensa_kgh: 1000 }),
-        row({ prensa_id: "P1", prod_prensa_kgh: 1200 }),
-        row({ prensa_id: "P1", prod_prensa_kgh: null }),
-        row({ prensa_id: "P2", prod_prensa_kgh: 900 }),
+        row({ prensa_id: "P1", peso_liquido_kg: 500, tempo_min: 30 }),
+        row({ prensa_id: "P1", peso_liquido_kg: 100, tempo_min: 30 }),
+        row({ prensa_id: "P2", peso_liquido_kg: 450, tempo_min: 30 }),
       ]),
     ).toEqual([
-      { prensa: "P1", media: 1100, registros: 2 },
+      { prensa: "P1", media: 600, registros: 2 },
       { prensa: "P2", media: 900, registros: 1 },
     ]);
+  });
+  it("clicar no mesmo valor limpa o filtro", () => {
+    expect(alternarValor("P1", "P1")).toBeUndefined();
+    expect(alternarValor<string>(undefined, "6063")).toBe("6063");
+    expect(alternarValor<string>("6063", "6005A")).toBe("6005A");
   });
 });
 

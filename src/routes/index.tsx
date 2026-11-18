@@ -165,28 +165,24 @@ function Dashboard() {
             value={formatKg(kpis.pesoBrutoTotal)}
             unit="kg"
             icon={Weight}
-            hint="Soma do peso bruto extrudado"
           />
           <KpiCard
             label="Peso Líquido Total"
             value={formatKg(kpis.pesoLiquidoTotal)}
             unit="kg"
             icon={Scale}
-            hint="Soma do peso líquido após serra"
           />
           <KpiCard
             label="Produtividade Média"
             value={kpis.produtividadeMedia == null ? "—" : formatDec1(kpis.produtividadeMedia)}
             unit="kg/h"
             icon={Gauge}
-            hint="Peso líquido total × 60 ÷ tempo total (min)"
           />
           <KpiCard
             label="Eficiência Média Serra"
             value={kpis.eficienciaSerra == null ? "—" : formatDec1(kpis.eficienciaSerra)}
             unit="%"
             icon={Activity}
-            hint="Peso líquido ÷ peso bruto"
             highlight
           />
         </section>
@@ -199,23 +195,23 @@ function Dashboard() {
             className="lg:col-span-2"
             actions={<MetricaToggle value={metrica} onChange={setMetrica} />}
           >
-            <ProducaoDiariaChart rows={rows} metrica={metrica} granularidade={granularidade} />
+            <ProducaoDiariaChart rows={rows} metrica={metrica} granularidade={granularidade} filtros={filtros} onChange={onChange} />
           </PanelSlot>
           <PanelSlot
             title="Mix de produção"
-            description="Tipo de perfil e ligas · peso líquido"
+            description="Tipo de perfil e ligas · clique numa liga para filtrar"
             icon={Layers}
           >
-            <MixProducaoChart rows={rows} />
+            <MixProducaoChart rows={rows} filtros={filtros} onChange={onChange} />
           </PanelSlot>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-3">
-          <PanelSlot title="Distribuição por turno" description="Participação no peso líquido" icon={PieChart}>
-            <TurnoChart rows={rows} />
+          <PanelSlot title="Distribuição por turno" description="Participação no peso líquido · clique para filtrar" icon={PieChart}>
+            <TurnoChart rows={rows} filtros={filtros} onChange={onChange} />
           </PanelSlot>
-          <PanelSlot title="Produtividade por prensa" description="Média de prod. prensa · P1 × P2 (kg/h)" icon={BarChart3}>
-            <ProdutividadePrensaChart rows={rows} />
+          <PanelSlot title="Produtividade por prensa" description="Peso líquido × 60 ÷ tempo · clique para filtrar (kg/h)" icon={BarChart3}>
+            <ProdutividadePrensaChart rows={rows} filtros={filtros} onChange={onChange} />
           </PanelSlot>
           <PanelSlot
             title="Eficiência ao longo do tempo"

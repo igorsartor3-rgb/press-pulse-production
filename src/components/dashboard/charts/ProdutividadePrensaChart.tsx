@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-import { formatDec1, produtividadePorPrensa, type RegistroProducao } from "@/lib/extrusao";
+import { alternarValor, formatDec1, produtividadePorPrensa, type Filtros, type FiltrosPatch, type RegistroProducao } from "@/lib/extrusao";
 import { EmptyChart } from "./ProducaoDiariaChart";
 
 const config = {
@@ -11,7 +11,8 @@ const config = {
 
 const compact = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
 
-export function ProdutividadePrensaChart({ rows }: { rows: RegistroProducao[] }) {
+export function ProdutividadePrensaChart({ rows, filtros, onChange }: { rows: RegistroProducao[]; filtros: Filtros; onChange: (p: FiltrosPatch) => void }) {
+  const ativa = filtros.prensa === "P1" || filtros.prensa === "P2" ? filtros.prensa : undefined;
   const data = useMemo(() => produtividadePorPrensa(rows), [rows]);
   if (data.length === 0) return <EmptyChart />;
 
@@ -45,9 +46,15 @@ export function ProdutividadePrensaChart({ rows }: { rows: RegistroProducao[] })
               />
             }
           />
-          <Bar dataKey="media" radius={[6, 6, 0, 0]} maxBarSize={72}>
+          <Bar
+            dataKey="media"
+            radius={[6, 6, 0, 0]}
+            maxBarSize={72}
+            className="cursor-pointer"
+            onClick={(d: { prensa?: "P1" | "P2" }) => d?.prensa && onChange({ prensa: alternarValor(ativa, d.prensa) })}
+          >
             {data.map((d) => (
-              <Cell key={d.prensa} fill={`var(--color-${d.prensa})`} />
+              <Cell key={d.prensa} fill={`var(--color-${d.prensa})`} opacity={!ativa || ativa === d.prensa ? 1 : 0.35} />
             ))}
             <LabelList
               dataKey="media"
@@ -61,7 +68,7 @@ export function ProdutividadePrensaChart({ rows }: { rows: RegistroProducao[] })
       </ChartContainer>
       <p className="text-center font-mono text-xs text-muted-foreground">
         {diff == null ? (
-          "Média de prod. prensa (kg/h)"
+          "Produtividade ponderada (kg/h) · clique numa barra para filtrar"
         ) : (
           <>
             P1 está{" "}

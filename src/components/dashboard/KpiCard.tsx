@@ -6,11 +6,10 @@ interface KpiCardProps {
   value: string;
   unit: string;
   icon: LucideIcon;
-  hint?: string;
   highlight?: boolean;
 }
 
-export function KpiCard({ label, value, unit, icon: Icon, hint, highlight }: KpiCardProps) {
+export function KpiCard({ label, value, unit, icon: Icon, highlight }: KpiCardProps) {
   return (
     <div className={cn("surface-card relative overflow-hidden p-5", highlight && "surface-glow")}>
       <div className="flex items-start justify-between gap-3">
@@ -35,7 +34,6 @@ export function KpiCard({ label, value, unit, icon: Icon, hint, highlight }: Kpi
         </span>
         <span className="font-mono text-sm text-muted-foreground">{unit}</span>
       </div>
-      {hint && <p className="mt-2 text-xs text-muted-foreground">{hint}</p>}
       <div
         className={cn(
           "absolute inset-x-0 bottom-0 h-0.5",

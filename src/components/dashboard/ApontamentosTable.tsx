@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
@@ -40,6 +41,8 @@ import {
   type OpcoesFiltro,
   type PrensaFiltro,
   type RegistroProducao,
+  type TurnoFiltro,
+  alternarValor,
 } from "@/lib/extrusao";
 import { cn } from "@/lib/utils";
 
@@ -172,8 +175,25 @@ export function ApontamentosTable({ rows, filtros, opcoes, onChange }: Props) {
           ) : (
             pageRows.map((r) => (
               <TableRow key={r.id}>
-                <TableCell className="max-w-[22rem] truncate px-5 py-2.5 text-sm text-foreground" title={r.produto ?? undefined}>
-                  {r.produto ?? vazio}
+                <TableCell className="max-w-[24rem] px-5 py-2.5 text-sm text-foreground">
+                  <div className="truncate" title={r.produto ?? undefined}>{r.produto ?? vazio}</div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {(r.prensa_id === "P1" || r.prensa_id === "P2") && (
+                      <Badge ativo={filtros.prensa === r.prensa_id} titulo="Filtrar prensa" onClick={() => onChange({ prensa: alternarValor(filtros.prensa, r.prensa_id as PrensaFiltro) })}>
+                        {r.prensa_id}
+                      </Badge>
+                    )}
+                    {(r.turno === "1" || r.turno === "2" || r.turno === "3") && (
+                      <Badge ativo={filtros.turno === r.turno} titulo="Filtrar turno" onClick={() => onChange({ turno: alternarValor(filtros.turno, r.turno as TurnoFiltro) })}>
+                        T{r.turno}
+                      </Badge>
+                    )}
+                    {r.liga?.trim() && (
+                      <Badge ativo={filtros.liga === r.liga.trim()} titulo="Filtrar liga" onClick={() => onChange({ liga: alternarValor(filtros.liga, r.liga!.trim()) })}>
+                        {r.liga.trim()}
+                      </Badge>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell className="px-5 py-2.5 font-mono text-xs">{r.ferramenta ?? vazio}</TableCell>
                 <TableCell className="px-5 py-2.5 font-mono text-xs">
@@ -238,5 +258,22 @@ export function ApontamentosTable({ rows, filtros, opcoes, onChange }: Props) {
         </div>
       </div>
     </div>
+  );
+}
+
+function Badge({ ativo, titulo, onClick, children }: { ativo: boolean; titulo: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={ativo ? "Clique para limpar o filtro" : titulo}
+      aria-pressed={ativo}
+      onClick={onClick}
+      className={cn(
+        "rounded border px-1.5 py-px font-mono text-[10px] leading-4 transition-colors",
+        ativo ? "border-primary bg-primary/15 text-primary" : "border-border bg-secondary/60 text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {children}
+    </button>
   );
 }

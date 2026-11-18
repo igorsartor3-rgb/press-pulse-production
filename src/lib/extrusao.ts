@@ -413,18 +413,23 @@ export interface ProdutividadePrensa {
   registros: number;
 }
 
-/** Arithmetic mean of prod_prensa_kgh per press, ignoring empty values. Presses without values are omitted. */
+/** Weighted productivity per press, same formula as the KPI card: Σ peso líquido × 60 ÷ Σ tempo_min. Presses without time are omitted. */
 export function produtividadePorPrensa(rows: RegistroProducao[]): ProdutividadePrensa[] {
-  const acc = { P1: { soma: 0, n: 0 }, P2: { soma: 0, n: 0 } };
+  const acc = { P1: { liq: 0, tempo: 0, n: 0 }, P2: { liq: 0, tempo: 0, n: 0 } };
   for (const r of rows) {
     if (r.prensa_id !== "P1" && r.prensa_id !== "P2") continue;
-    if (r.prod_prensa_kgh == null) continue;
-    acc[r.prensa_id].soma += Number(r.prod_prensa_kgh);
+    acc[r.prensa_id].liq += Number(r.peso_liquido_kg ?? 0);
+    acc[r.prensa_id].tempo += Number(r.tempo_min ?? 0);
     acc[r.prensa_id].n += 1;
   }
   return (["P1", "P2"] as const)
-    .filter((p) => acc[p].n > 0)
-    .map((p) => ({ prensa: p, media: acc[p].soma / acc[p].n, registros: acc[p].n }));
+    .filter((p) => acc[p].tempo > 0)
+    .map((p) => ({ prensa: p, media: (acc[p].liq * 60) / acc[p].tempo, registros: acc[p].n }));
+}
+
+/** Cross-filter toggle: clicking the active value clears it. */
+export function alternarValor<T extends string>(atual: T | undefined, valor: T): T | undefined {
+  return atual === valor ? undefined : valor;
 }
 
 export interface PontoEficiencia {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   ChartContainer,
@@ -8,8 +8,11 @@ import {
 } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
+  alternarValor,
   formatKg,
   producaoPorPeriodo,
+  type Filtros,
+  type FiltrosPatch,
   rotuloPeriodo,
   type Granularidade,
   type MetricaPeso,
@@ -47,23 +50,19 @@ interface Props {
   rows: RegistroProducao[];
   metrica: MetricaPeso;
   granularidade: Granularidade;
+  filtros: Filtros;
+  onChange: (p: FiltrosPatch) => void;
 }
 
 /** Production per press: monthly bars in the overview, daily area once a date filter is set. */
-export function ProducaoDiariaChart({ rows, metrica, granularidade }: Props) {
+export function ProducaoDiariaChart({ rows, metrica, granularidade, filtros, onChange }: Props) {
+  const prensaSel = filtros.prensa === "P1" || filtros.prensa === "P2" ? filtros.prensa : undefined;
   const data = useMemo(() => producaoPorPeriodo(rows, metrica, granularidade), [rows, metrica, granularidade]);
   const presentes = useMemo(
     () => (["P1", "P2"] as Serie[]).filter((s) => data.some((d) => d[s] > 0)),
     [data],
   );
-  const [ocultas, setOcultas] = useState<Set<Serie>>(new Set());
-  const toggle = (s: Serie) =>
-    setOcultas((prev) => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
+  const toggle = (s: Serie) => onChange({ prensa: alternarValor(prensaSel, s) });
 
   if (data.length === 0) {
     return <EmptyChart />;
@@ -123,10 +122,11 @@ export function ProducaoDiariaChart({ rows, metrica, granularidade }: Props) {
             key={s}
             type="button"
             onClick={() => toggle(s)}
-            aria-pressed={!ocultas.has(s)}
+            aria-pressed={prensaSel === s}
+            title="Clique para filtrar esta prensa"
             className={cn(
-              "flex items-center gap-2 rounded-md border border-border bg-secondary/50 px-3 py-1.5 text-left transition-opacity",
-              ocultas.has(s) && "opacity-40",
+              "flex items-center gap-2 rounded-md border bg-secondary/50 px-3 py-1.5 text-left transition-colors hover:bg-secondary",
+              prensaSel === s ? "border-primary" : "border-border",
             )}
           >
             <span className="size-2.5 rounded-sm" style={{ background: config[s].color }} />
@@ -151,7 +151,8 @@ export function ProducaoDiariaChart({ rows, metrica, granularidade }: Props) {
                 fill={`var(--color-${s})`}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={36}
-                hide={ocultas.has(s)}
+                className="cursor-pointer"
+                onClick={() => toggle(s)}
               />
             ))}
           </BarChart>
@@ -177,7 +178,8 @@ export function ProducaoDiariaChart({ rows, metrica, granularidade }: Props) {
                 stroke={`var(--color-${s})`}
                 strokeWidth={2}
                 fill={`url(#fill-${s})`}
-                hide={ocultas.has(s)}
+                className="cursor-pointer"
+                onClick={() => toggle(s)}
                 activeDot={{ r: 4 }}
               />
             ))}

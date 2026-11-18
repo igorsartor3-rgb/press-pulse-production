@@ -160,15 +160,7 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
       doc.setTextColor(...COR.suave);
       doc.text(un, x + 3.5 + vw + 1.5, y + 15.5);
     });
-    y += 26;
-    doc.setFontSize(7);
-    doc.setTextColor(...COR.suave);
-    doc.text(
-      "Produtividade média = peso líquido total × 60 ÷ tempo total (min). Eficiência = peso líquido ÷ peso bruto × 100.",
-      M,
-      y,
-    );
-    y += 8;
+    y += 32;
   }
 
   // ---------- Gráfico de produção ----------
@@ -186,12 +178,22 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
 
   // ---------- Resumo por prensa / liga ----------
   if (blocos.has("resumo")) {
-    tituloSecao("Resumo por prensa");
-    tabelaResumo(doc, resumoPor(d.rows, "prensa_id"), "Prensa", y);
-    y = ultimaY(doc) + 8;
-    tituloSecao("Resumo por liga");
-    tabelaResumo(doc, resumoPor(d.rows, "liga"), "Liga", y);
-    y = ultimaY(doc) + 8;
+    const prensas = (["P1", "P2"] as const).filter((p) => d.rows.some((r) => r.prensa_id === p));
+    for (const p of prensas) {
+      const rowsP = d.rows.filter((r) => r.prensa_id === p);
+      tituloSecao(`Prensa ${p.slice(1)} (${p})`);
+      const tot = resumoPor(rowsP, "prensa_id");
+      tabelaResumo(doc, tot.map((l) => ({ ...l, nome: `Total ${p}` })), "Prensa", y);
+      y = ultimaY(doc) + 4;
+      garantirEspaco(16);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(...COR.suave);
+      doc.text(`Resultados por liga · ${p}`, M, y + 3);
+      y += 5;
+      tabelaResumo(doc, resumoPor(rowsP, "liga"), "Liga", y);
+      y = ultimaY(doc) + 10;
+    }
   }
 
   // ---------- Tabela de apontamentos ----------

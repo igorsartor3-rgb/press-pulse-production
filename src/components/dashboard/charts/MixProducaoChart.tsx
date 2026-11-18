@@ -6,7 +6,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { distribuicaoPor, formatDec1, formatKg, type RegistroProducao } from "@/lib/extrusao";
+import { alternarValor, distribuicaoPor, formatDec1, formatKg, type Filtros, type FiltrosPatch, type RegistroProducao } from "@/lib/extrusao";
 import { EmptyChart } from "./ProducaoDiariaChart";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +25,10 @@ function TooltipLinha({ nome, peso, percentual }: { nome: string; peso: number; 
   );
 }
 
-export function MixProducaoChart({ rows }: { rows: RegistroProducao[] }) {
+export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroProducao[]; filtros: Filtros; onChange: (p: FiltrosPatch) => void }) {
+  const clicarLiga = (nome?: string) => {
+    if (nome && nome !== "Outras" && nome !== "Não informado") onChange({ liga: alternarValor(filtros.liga, nome) });
+  };
   const perfis = useMemo(() => distribuicaoPor(rows, "tipo_perfil"), [rows]);
   const ligas = useMemo(() => distribuicaoPor(rows, "liga", 5), [rows]);
   const [ativo, setAtivo] = useState<number | null>(null);
@@ -135,7 +138,8 @@ export function MixProducaoChart({ rows }: { rows: RegistroProducao[] }) {
               tickLine={false}
               axisLine={false}
               width={64}
-              className="font-mono"
+              className="cursor-pointer font-mono"
+              onClick={(t: { value?: string }) => clicarLiga(t?.value)}
             />
             <ChartTooltip
               cursor={{ fill: "var(--muted)", opacity: 0.4 }}
@@ -146,9 +150,9 @@ export function MixProducaoChart({ rows }: { rows: RegistroProducao[] }) {
                 />
               }
             />
-            <Bar dataKey="peso" radius={4} barSize={22}>
+            <Bar dataKey="peso" radius={4} barSize={22} className="cursor-pointer" onClick={(d: { nome?: string }) => clicarLiga(d?.nome)}>
               {ligas.map((l, i) => (
-                <Cell key={l.nome} fill={cor(i + 1)} />
+                <Cell key={l.nome} fill={cor(i + 1)} opacity={!filtros.liga || filtros.liga === l.nome ? 1 : 0.35} />
               ))}
               <LabelList
                 dataKey="percentual"
