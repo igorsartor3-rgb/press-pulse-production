@@ -7,7 +7,10 @@ import {
   opcoesCascata,
   ordenarApontamentos,
   distribuicaoPorTurno,
-  eficienciaDiaria,
+  eficienciaPorPeriodo,
+  tempoTrabalhoPorPeriodo,
+  agruparPorFerramentaBase,
+  ordenarFerramentasBase,
   parseFiltros,
   producaoPorPeriodo,
   formatDataHora,
@@ -21,7 +24,7 @@ import {
 
 const row = (p: Partial<RegistroProducao>): RegistroProducao => ({
   id: 1, data_producao: "2026-02-28", prensa_id: "P1", turno: "1", produto: null, op: "X",
-  ferramenta: null, ferramenta_base: null, fusao: null, data_apontamento: null, liga: null, tipo_perfil: null, tempo_min: null, peso_bruto_kg: null,
+  ferramenta: null, ferramenta_base: null, fusao: null, data_apontamento: null, liga: null, tipo_perfil: null, unidade_negocio: null, tempo_min: null, peso_bruto_kg: null,
   peso_liquido_kg: null, peso_liquido_nominal_kg: null, prod_prensa_kgh: null, prod_serra_kgh: null,
   real_perc: null, ...p,
 });
@@ -195,21 +198,84 @@ describe("produtividadePorPrensa", () => {
   });
 });
 
-describe("eficienciaDiaria", () => {
+describe("eficienciaPorPeriodo", () => {
+  const rows = [
+    row({ data_producao: "2026-01-06", peso_bruto_kg: 100, peso_liquido_kg: 80 }),
+    row({ data_producao: "2026-01-05", peso_bruto_kg: 300, peso_liquido_kg: 270 }),
+    row({ data_producao: "2026-01-05", peso_bruto_kg: 100, peso_liquido_kg: 90 }),
+    row({ data_producao: "2026-02-10", peso_bruto_kg: 200, peso_liquido_kg: 150 }),
+  ];
+
   it("eficiência por dia = Σ líquido / Σ bruto × 100", () => {
-    const d = eficienciaDiaria([
-      row({ data_producao: "2026-01-06", peso_bruto_kg: 100, peso_liquido_kg: 80 }),
-      row({ data_producao: "2026-01-05", peso_bruto_kg: 300, peso_liquido_kg: 270 }),
-      row({ data_producao: "2026-01-05", peso_bruto_kg: 100, peso_liquido_kg: 90 }),
-    ]);
-    expect(d.map((x) => [x.data, x.eficiencia])).toEqual([
+    expect(eficienciaPorPeriodo(rows, "dia").map((x) => [x.chave, x.eficiencia])).toEqual([
       ["2026-01-05", 90],
       ["2026-01-06", 80],
+      ["2026-02-10", 75],
     ]);
   });
 
-  it("dia sem peso bruto fica sem eficiência", () => {
-    expect(eficienciaDiaria([row({ peso_bruto_kg: 0, peso_liquido_kg: 0 })])[0]?.eficiencia).toBeNull();
+  it("visão mensal agrega a eficiência do mês inteiro (não a média dos dias)", () => {
+    // Jan: 440 / 500 = 88%
+    expect(eficienciaPorPeriodo(rows, "mes").map((x) => [x.chave, x.eficiencia])).toEqual([
+      ["2026-01", 88],
+      ["2026-02", 75],
+    ]);
+  });
+
+  it("período sem peso bruto fica sem eficiência", () => {
+    expect(eficienciaPorPeriodo([row({ peso_bruto_kg: 0, peso_liquido_kg: 0 })])[0]?.eficiencia).toBeNull();
+  });
+});
+
+describe("tempoTrabalhoPorPeriodo", () => {
+  it("converte tempo_min em horas por prensa, agrupando por mês", () => {
+    const d = tempoTrabalhoPorPeriodo(
+      [
+        row({ data_producao: "2026-01-05", prensa_id: "P1", tempo_min: 90 }),
+        row({ data_producao: "2026-01-20", prensa_id: "P1", tempo_min: 30 }),
+        row({ data_producao: "2026-01-20", prensa_id: "P2", tempo_min: 180 }),
+      ],
+      "mes",
+    );
+    expect(d).toEqual([{ chave: "2026-01", P1: 2, P2: 3, total: 5 }]);
+  });
+});
+
+describe("agruparPorFerramentaBase", () => {
+  const rows = [
+    row({ id: 1, ferramenta_base: "ES100", ferramenta: "ES100/1", peso_bruto_kg: 110, peso_liquido_kg: 100, tempo_min: 30 }),
+    row({ id: 2, ferramenta_base: "ES100", ferramenta: "ES100/2", peso_bruto_kg: 220, peso_liquido_kg: 200, tempo_min: 30 }),
+    row({ id: 3, ferramenta_base: "ES200", ferramenta: "ES200/1", peso_bruto_kg: 60, peso_liquido_kg: 50, tempo_min: 60 }),
+  ];
+
+  it("soma as sequências numa linha por ferramenta base com produtividade ponderada", () => {
+    const es100 = agruparPorFerramentaBase(rows).find((l) => l.ferramentaBase === "ES100");
+    // (100 + 200) × 60 ÷ (30 + 30) = 300 kg/h
+    expect(es100).toEqual({ ferramentaBase: "ES100", corridas: 2, pesoBruto: 330, pesoLiquido: 300, tempoMin: 60, produtividade: 300 });
+  });
+
+  it("ordena as ferramentas base por peso líquido", () => {
+    const linhas = ordenarFerramentasBase(agruparPorFerramentaBase(rows), "pesoLiquido", "desc");
+    expect(linhas.map((l) => l.ferramentaBase)).toEqual(["ES100", "ES200"]);
+  });
+
+  it("busca rápida encontra pela OP e pela ferramenta base", () => {
+    const r = [row({ id: 7, op: "458812", ferramenta_base: "ES900" }), row({ id: 8, op: "100", ferramenta_base: "ES100" })];
+    expect(buscarApontamentos(r, "458812").map((x) => x.id)).toEqual([7]);
+    expect(buscarApontamentos(r, "es900").map((x) => x.id)).toEqual([7]);
+  });
+});
+
+describe("distribuicaoPor unidade de negócio", () => {
+  it("dá % e kg do peso líquido por unidade", () => {
+    const d = distribuicaoPor(
+      [row({ unidade_negocio: "INTERNO", peso_liquido_kg: 300 }), row({ unidade_negocio: "EXTERNO", peso_liquido_kg: 100 })],
+      "unidade_negocio",
+    );
+    expect(d.map((x) => [x.nome, x.peso, x.percentual])).toEqual([
+      ["Interno", 300, 75],
+      ["Externo", 100, 25],
+    ]);
   });
 });
 

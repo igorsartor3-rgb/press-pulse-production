@@ -5,7 +5,9 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
+  agruparPorFerramentaBase,
   computeKpis,
+  ordenarFerramentasBase,
   formatDateBR,
   formatDec1,
   formatKg,
@@ -197,16 +199,37 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
   }
 
   // ---------- Tabela de apontamentos ----------
-  if (blocos.has("tabela")) {
-    tituloSecao(`Apontamentos detalhados (${d.rows.length.toLocaleString("pt-BR")})`);
+  if (blocos.has("tabela") && !d.filtros.ferramentaBase) {
+    // Overview: one line per ferramenta base, sequences summed (same as the dashboard table).
+    const linhas = ordenarFerramentasBase(agruparPorFerramentaBase(d.rows), "pesoLiquido", "desc");
+    tituloSecao(`Apontamentos por ferramenta base (${linhas.length.toLocaleString("pt-BR")})`);
+    autoTable(doc, {
+      startY: y,
+      margin: { left: M, right: M, bottom: 16 },
+      head: [["Ferramenta base", "Corridas", "Peso Bruto (kg)", "Peso Líq. (kg)", "Tempo total (min)", "Produtividade (kg/h)"]],
+      body: linhas.map((l) => [
+        l.ferramentaBase,
+        l.corridas.toLocaleString("pt-BR"),
+        formatKg(l.pesoBruto),
+        formatKg(l.pesoLiquido),
+        formatKg(l.tempoMin),
+        dec(l.produtividade),
+      ]),
+      ...estiloTabela(8),
+      columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" } },
+    });
+    y = ultimaY(doc) + 8;
+  } else if (blocos.has("tabela")) {
+    tituloSecao(`Apontamentos da ferramenta base ${d.filtros.ferramentaBase} (${d.rows.length.toLocaleString("pt-BR")})`);
     const ordenados = ordenarApontamentos(d.rows, "data", "desc");
     autoTable(doc, {
       startY: y,
       margin: { left: M, right: M, bottom: 16 },
-      head: [["Produto", "Ferramenta", "Data", "Fusão", "Tempo (min)", "Peso Líq. (kg)", "Prod. Serra (kg/h)"]],
+      head: [["Produto", "Ferramenta", "OP", "Data", "Fusão", "Tempo (min)", "Peso Líq. (kg)", "Prod. Serra (kg/h)"]],
       body: ordenados.map((r) => [
         r.produto ?? "-",
         r.ferramenta ?? "-",
+        r.op?.trim() || "-",
         r.data_producao ? formatDateBR(r.data_producao) : (r.data_apontamento ?? "-"),
         r.fusao ?? "-",
         r.tempo_min == null ? "-" : formatKg(Number(r.tempo_min)),
@@ -215,10 +238,10 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
       ]),
       ...estiloTabela(7),
       columnStyles: {
-        0: { cellWidth: 70, overflow: "ellipsize" },
-        4: { halign: "right" },
+        0: { cellWidth: 58, overflow: "ellipsize" },
         5: { halign: "right" },
         6: { halign: "right" },
+        7: { halign: "right" },
       },
     });
     y = ultimaY(doc) + 8;

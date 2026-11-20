@@ -19,7 +19,11 @@ const BLOCOS: { id: BlocoRelatorio; label: string; desc: string }[] = [
   { id: "kpis", label: "KPIs principais", desc: "Peso bruto, peso líquido, produtividade e eficiência" },
   { id: "grafico", label: "Gráfico de produção", desc: "Produção por prensa no período (mensal ou diária)" },
   { id: "resumo", label: "Resumo por liga/prensa", desc: "Blocos separados por prensa (P1, P2), com detalhe por liga" },
-  { id: "tabela", label: "Tabela de apontamentos", desc: "Todos os apontamentos filtrados" },
+  {
+    id: "tabela",
+    label: "Tabela de apontamentos",
+    desc: "Agrupada por ferramenta base; com uma ferramenta base filtrada, traz sequências e OPs",
+  },
 ];
 
 interface Props {
@@ -88,7 +92,9 @@ export function ExportarPdfDialog({ rows, filtros, periodo, ultimaAtualizacao, m
     }
   };
 
-  const grande = blocos.has("tabela") && rows.length > 3000;
+  // Without a ferramenta base filter the table is grouped (one line per base), so it stays short.
+  const linhasTabela = filtros.ferramentaBase ? rows.length : new Set(rows.map((r) => r.ferramenta_base?.trim() || "")).size;
+  const grande = blocos.has("tabela") && linhasTabela > 3000;
 
   return (
     <Dialog open={aberto} onOpenChange={setAberto}>
@@ -132,7 +138,7 @@ export function ExportarPdfDialog({ rows, filtros, periodo, ultimaAtualizacao, m
 
         {grande && (
           <p className="text-xs text-warning">
-            A tabela terá {rows.length.toLocaleString("pt-BR")} linhas: o PDF pode levar alguns segundos e ter muitas
+            A tabela terá {linhasTabela.toLocaleString("pt-BR")} linhas: o PDF pode levar alguns segundos e ter muitas
             páginas. Refine os filtros para um arquivo menor.
           </p>
         )}

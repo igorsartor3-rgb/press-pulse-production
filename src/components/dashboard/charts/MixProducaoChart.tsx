@@ -31,6 +31,7 @@ export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroPr
   };
   const perfis = useMemo(() => distribuicaoPor(rows, "tipo_perfil"), [rows]);
   const ligas = useMemo(() => distribuicaoPor(rows, "liga", 5), [rows]);
+  const unidades = useMemo(() => distribuicaoPor(rows, "unidade_negocio"), [rows]);
   const [ativo, setAtivo] = useState<number | null>(null);
 
   if (rows.length === 0) return <EmptyChart />;
@@ -164,6 +165,43 @@ export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroPr
             </Bar>
           </BarChart>
         </ChartContainer>
+      </div>
+
+      <div>
+        <h3 className="mb-2 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+          Unidade de negócio
+        </h3>
+        <div
+          className="flex h-3 w-full overflow-hidden rounded-full bg-secondary"
+          role="img"
+          aria-label={unidades.map((u) => `${u.nome} ${formatDec1(u.percentual)}%`).join(", ")}
+        >
+          {unidades.map((u, i) => (
+            <div
+              key={u.nome}
+              title={`${u.nome}: ${formatDec1(u.percentual)}%`}
+              style={{ width: `${u.percentual}%`, background: cor(i + 2) }}
+            />
+          ))}
+        </div>
+        <ul className="mt-3 grid grid-cols-2 gap-2">
+          {unidades.map((u, i) => (
+            <li key={u.nome} className="rounded-md border border-border bg-secondary/40 px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-sm text-foreground">
+                  <span className="size-2.5 rounded-sm" style={{ background: cor(i + 2) }} />
+                  {u.nome}
+                </span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                  {formatDec1(u.percentual)}%
+                </span>
+              </div>
+              <div className="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+                {formatKg(u.peso)} kg
+              </div>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );

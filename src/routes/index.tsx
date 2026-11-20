@@ -15,6 +15,7 @@ import {
   PieChart,
   Scale,
   Table2,
+  Timer,
   Weight,
 } from "lucide-react";
 
@@ -27,6 +28,7 @@ import { EficienciaChart } from "@/components/dashboard/charts/EficienciaChart";
 import { MixProducaoChart } from "@/components/dashboard/charts/MixProducaoChart";
 import { ProdutividadePrensaChart } from "@/components/dashboard/charts/ProdutividadePrensaChart";
 import { TurnoChart } from "@/components/dashboard/charts/TurnoChart";
+import { TempoTrabalhoChart } from "@/components/dashboard/charts/TempoTrabalhoChart";
 import {
   MetricaToggle,
   ProducaoDiariaChart,
@@ -199,7 +201,7 @@ function Dashboard() {
           </PanelSlot>
           <PanelSlot
             title="Mix de produção"
-            description="Tipo de perfil e ligas · clique numa liga para filtrar"
+            description="Tipo de perfil, ligas e unidade de negócio (peso líquido) · clique numa liga para filtrar"
             icon={Layers}
           >
             <MixProducaoChart rows={rows} filtros={filtros} onChange={onChange} />
@@ -215,16 +217,28 @@ function Dashboard() {
           </PanelSlot>
           <PanelSlot
             title="Eficiência ao longo do tempo"
-            description="Eficiência da serra por dia de apontamento (%)"
+            description={`Eficiência da serra por ${granularidade === "mes" ? "mês" : "dia"} de apontamento (%)`}
             icon={Activity}
           >
-            <EficienciaChart rows={rows} />
+            <EficienciaChart rows={rows} granularidade={granularidade} />
           </PanelSlot>
         </div>
 
         <PanelSlot
+          title="Tempo de trabalho (horas)"
+          description={`Tempo apontado ÷ 60 por ${granularidade === "mes" ? "mês" : "dia"} e prensa · clique numa prensa para filtrar`}
+          icon={Timer}
+        >
+          <TempoTrabalhoChart rows={rows} granularidade={granularidade} filtros={filtros} onChange={onChange} />
+        </PanelSlot>
+
+        <PanelSlot
           title="Apontamentos detalhados"
-          description="Clique nos títulos das colunas para ordenar"
+          description={
+            filtros.ferramentaBase
+              ? `Sequências e OPs da ferramenta base ${filtros.ferramentaBase} · clique nos títulos para ordenar`
+              : "Agrupado por ferramenta base · clique numa ferramenta para ver sequências e OPs"
+          }
           icon={Table2}
           flush
         >

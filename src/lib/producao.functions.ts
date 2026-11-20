@@ -11,7 +11,7 @@ import type { RegistroProducao } from "@/lib/extrusao";
 const FONTE = "vw_producao_calculada";
 
 const COLUMNS =
-  "id,data_producao,data_apontamento,prensa_id,turno,produto,op,ferramenta,ferramenta_base,fusao,liga,tipo_perfil,tempo_min,peso_bruto_kg,peso_liquido_kg,peso_liquido_nominal_kg,prod_prensa_kgh,prod_serra_kgh,real_perc";
+  "id,data_producao,data_apontamento,prensa_id,turno,produto,op,ferramenta,ferramenta_base,fusao,liga,tipo_perfil,unidade_negocio,tempo_min,peso_bruto_kg,peso_liquido_kg,peso_liquido_nominal_kg,prod_prensa_kgh,prod_serra_kgh,real_perc";
 
 const PAGE = 1000;
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();

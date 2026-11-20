@@ -26,6 +26,7 @@ export interface RegistroProducao {
   data_apontamento: string | null;
   liga: string | null;
   tipo_perfil: string | null;
+  unidade_negocio: string | null;
   tempo_min: number | null;
   peso_bruto_kg: number | null;
   peso_liquido_kg: number | null;
@@ -156,6 +157,7 @@ export function opcoesCascata(rows: RegistroProducao[], f: Filtros): OpcoesFiltr
 export type ColunaApontamento =
   | "produto"
   | "ferramenta"
+  | "op"
   | "data"
   | "fusao"
   | "tempo_min"
@@ -166,13 +168,13 @@ export type DirecaoOrdem = "asc" | "desc";
 
 const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-/** Quick search over the visible text columns (produto, ferramenta, data, fusão). Case- and accent-insensitive. */
+/** Quick search over produto, ferramenta (sequência), ferramenta base, OP, data and fusão. Case- and accent-insensitive. */
 export function buscarApontamentos(rows: RegistroProducao[], termo: string): RegistroProducao[] {
   const t = normalizar(termo.trim());
   if (!t) return rows;
   return rows.filter((r) => {
     const data = r.data_producao ? `${formatDateBR(r.data_producao)} ${r.data_producao}` : (r.data_apontamento ?? "");
-    const alvo = [r.produto, r.ferramenta, r.fusao, data].filter(Boolean).join(" ");
+    const alvo = [r.produto, r.ferramenta, r.ferramenta_base, r.op, r.fusao, data].filter(Boolean).join(" ");
     return normalizar(alvo).includes(t);
   });
 }
@@ -336,13 +338,16 @@ export interface FatiaDistribuicao {
 
 const NOMES_PERFIL: Record<string, string> = { TUBULAR: "Tubular", SOLIDO: "Sólido", SÓLIDO: "Sólido" };
 
+/** "INTERNO" → "Interno"; keeps mixed-case values as they are. */
+const capitalizar = (v: string) => (v === v.toUpperCase() ? v.charAt(0) + v.slice(1).toLowerCase() : v);
+
 /**
  * Net-weight distribution by a categorical field, sorted desc.
  * Categories beyond `top` are grouped into "Outras".
  */
 export function distribuicaoPor(
   rows: RegistroProducao[],
-  campo: "tipo_perfil" | "liga",
+  campo: "tipo_perfil" | "liga" | "unidade_negocio",
   top = 5,
 ): FatiaDistribuicao[] {
   const map = new Map<string, { peso: number; registros: number }>();
@@ -353,7 +358,9 @@ export function distribuicaoPor(
       ? "Não informado"
       : campo === "tipo_perfil"
         ? (NOMES_PERFIL[raw.toUpperCase()] ?? raw)
-        : raw;
+        : campo === "unidade_negocio"
+          ? capitalizar(raw)
+          : raw;
     const v = Number(r.peso_liquido_kg ?? 0);
     const cur = map.get(nome) ?? { peso: 0, registros: 0 };
     cur.peso += v;
@@ -433,28 +440,105 @@ export function alternarValor<T extends string>(atual: T | undefined, valor: T):
 }
 
 export interface PontoEficiencia {
-  data: string; // yyyy-mm-dd
+  chave: string; // yyyy-mm-dd (dia) ou yyyy-mm (mês)
   eficiencia: number | null;
   pesoBruto: number;
   pesoLiquido: number;
 }
 
-/** Daily saw efficiency = Σ peso líquido ÷ Σ peso bruto × 100 per day; null when the day has no gross weight. */
-export function eficienciaDiaria(rows: RegistroProducao[]): PontoEficiencia[] {
+/** Saw efficiency per day or month = Σ peso líquido ÷ Σ peso bruto × 100 in the bucket; null when it has no gross weight. */
+export function eficienciaPorPeriodo(rows: RegistroProducao[], granularidade: Granularidade = "dia"): PontoEficiencia[] {
   const map = new Map<string, { bruto: number; liquido: number }>();
   for (const r of rows) {
     if (!r.data_producao) continue;
-    const cur = map.get(r.data_producao) ?? { bruto: 0, liquido: 0 };
+    const chave = granularidade === "mes" ? r.data_producao.slice(0, 7) : r.data_producao;
+    const cur = map.get(chave) ?? { bruto: 0, liquido: 0 };
     cur.bruto += Number(r.peso_bruto_kg ?? 0);
     cur.liquido += Number(r.peso_liquido_kg ?? 0);
-    map.set(r.data_producao, cur);
+    map.set(chave, cur);
   }
   return [...map.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([data, x]) => ({
-      data,
+    .map(([chave, x]) => ({
+      chave,
       pesoBruto: x.bruto,
       pesoLiquido: x.liquido,
       eficiencia: x.bruto > 0 ? (x.liquido / x.bruto) * 100 : null,
     }));
+}
+
+export interface PontoTempo {
+  chave: string; // yyyy-mm-dd (dia) ou yyyy-mm (mês)
+  P1: number; // horas
+  P2: number; // horas
+  total: number; // horas
+}
+
+/** Worked time per press in hours (Σ tempo_min ÷ 60) per day or month, sorted chronologically. */
+export function tempoTrabalhoPorPeriodo(rows: RegistroProducao[], granularidade: Granularidade = "dia"): PontoTempo[] {
+  const map = new Map<string, PontoTempo>();
+  for (const r of rows) {
+    if (!r.data_producao) continue;
+    const chave = granularidade === "mes" ? r.data_producao.slice(0, 7) : r.data_producao;
+    const p = map.get(chave) ?? { chave, P1: 0, P2: 0, total: 0 };
+    const h = Number(r.tempo_min ?? 0) / 60;
+    if (r.prensa_id === "P1") p.P1 += h;
+    else if (r.prensa_id === "P2") p.P2 += h;
+    p.total += h;
+    map.set(chave, p);
+  }
+  return [...map.values()].sort((a, b) => a.chave.localeCompare(b.chave));
+}
+
+// ---------- Detail table: grouped by ferramenta base ----------
+
+export interface LinhaFerramentaBase {
+  ferramentaBase: string;
+  corridas: number;
+  pesoBruto: number;
+  pesoLiquido: number;
+  tempoMin: number;
+  /** Σ peso líquido × 60 ÷ Σ tempo_min (kg/h). */
+  produtividade: number | null;
+}
+
+export const SEM_FERRAMENTA_BASE = "Não informada";
+
+/** One line per ferramenta base (sequences summed): runs, weights, total time and weighted productivity. */
+export function agruparPorFerramentaBase(rows: RegistroProducao[]): LinhaFerramentaBase[] {
+  const map = new Map<string, LinhaFerramentaBase>();
+  for (const r of rows) {
+    const nome = r.ferramenta_base?.trim() || SEM_FERRAMENTA_BASE;
+    const cur = map.get(nome) ?? { ferramentaBase: nome, corridas: 0, pesoBruto: 0, pesoLiquido: 0, tempoMin: 0, produtividade: null };
+    cur.corridas += 1;
+    cur.pesoBruto += Number(r.peso_bruto_kg ?? 0);
+    cur.pesoLiquido += Number(r.peso_liquido_kg ?? 0);
+    cur.tempoMin += Number(r.tempo_min ?? 0);
+    map.set(nome, cur);
+  }
+  return [...map.values()].map((x) => ({
+    ...x,
+    produtividade: x.tempoMin > 0 ? (x.pesoLiquido * 60) / x.tempoMin : null,
+  }));
+}
+
+export type ColunaFerramentaBase = "ferramentaBase" | "corridas" | "pesoBruto" | "pesoLiquido" | "tempoMin" | "produtividade";
+
+/** Sorts grouped lines; empty productivity goes last, ties keep the original order. */
+export function ordenarFerramentasBase(
+  linhas: LinhaFerramentaBase[],
+  coluna: ColunaFerramentaBase,
+  direcao: DirecaoOrdem,
+): LinhaFerramentaBase[] {
+  const sinal = direcao === "asc" ? 1 : -1;
+  return linhas
+    .map((l, i) => ({ l, i, v: l[coluna] }))
+    .sort((a, b) => {
+      if (a.v == null && b.v == null) return a.i - b.i;
+      if (a.v == null) return 1;
+      if (b.v == null) return -1;
+      const cmp = typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v : ordemNatural(String(a.v), String(b.v));
+      return cmp !== 0 ? cmp * sinal : a.i - b.i;
+    })
+    .map((x) => x.l);
 }
