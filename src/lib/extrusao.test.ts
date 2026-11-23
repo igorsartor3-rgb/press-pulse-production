@@ -20,6 +20,10 @@ import {
   produtividadePorPrensa,
   alternarValor,
   type RegistroProducao,
+  ehAnoFechado,
+  mediaMensalPorPrensa,
+  mesesHistorico,
+  topFerramentasBase,
 } from "./extrusao";
 
 const row = (p: Partial<RegistroProducao>): RegistroProducao => ({
@@ -330,5 +334,37 @@ describe("tabela de apontamentos", () => {
 
   it("ordena por data crescente", () => {
     expect(ordenarApontamentos(rows, "data", "asc").map((r) => r.id)).toEqual([2, 1, 3]);
+  });
+});
+
+describe("relatório PDF", () => {
+  it("média mensal da prensa = peso líquido ÷ meses do período", () => {
+    const rs = [
+      row({ id: 1, prensa_id: "P1", data_producao: "2026-01-10", peso_liquido_kg: 300 }),
+      row({ id: 2, prensa_id: "P1", data_producao: "2026-02-10", peso_liquido_kg: 100 }),
+      row({ id: 3, prensa_id: "P2", data_producao: "2026-02-11", peso_liquido_kg: 50 }),
+    ];
+    expect(mediaMensalPorPrensa(rs)).toEqual({ meses: 2, P1: 200, P2: 25 });
+  });
+
+  it("histórico traz o mês selecionado e os 3 anteriores", () => {
+    expect(mesesHistorico("2026-11-15")).toEqual(["2026-08", "2026-09", "2026-10", "2026-11"]);
+    expect(mesesHistorico("2026-02-01")).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
+  });
+
+  it("ano inteiro fechado omite o histórico", () => {
+    expect(ehAnoFechado("2026-01-01", "2026-12-31")).toBe(true);
+    expect(ehAnoFechado("2026-01-05", "2026-11-15")).toBe(false);
+  });
+
+  it("ferramenta com registros internos e externos é MISTO", () => {
+    const rs = [
+      row({ id: 1, ferramenta_base: "ES1", unidade_negocio: "INTERNO", peso_liquido_kg: 10, tempo_min: 60 }),
+      row({ id: 2, ferramenta_base: "ES1", unidade_negocio: "EXTERNO", peso_liquido_kg: 20, tempo_min: 60 }),
+      row({ id: 3, ferramenta_base: "ES2", unidade_negocio: "EXTERNO", peso_liquido_kg: 5, tempo_min: 60 }),
+    ];
+    const top = topFerramentasBase(rs, 10);
+    expect(top.map((t) => [t.ferramentaBase, t.unidade])).toEqual([["ES1", "MISTO"], ["ES2", "EXTERNO"]]);
+    expect(top[0]?.produtividade).toBe(15);
   });
 });

@@ -542,3 +542,114 @@ export function ordenarFerramentasBase(
     })
     .map((x) => x.l);
 }
+
+// ---------- PDF report helpers ----------
+
+/** Net weight per press divided by the number of distinct months present in the rows (kg/mês). */
+export function mediaMensalPorPrensa(rows: RegistroProducao[]): { meses: number; P1: number; P2: number } {
+  const meses = new Set<string>();
+  const tot = { P1: 0, P2: 0 };
+  for (const r of rows) {
+    if (r.data_producao) meses.add(r.data_producao.slice(0, 7));
+    const v = Number(r.peso_liquido_kg ?? 0);
+    if (r.prensa_id === "P1") tot.P1 += v;
+    else if (r.prensa_id === "P2") tot.P2 += v;
+  }
+  const n = meses.size;
+  return { meses: n, P1: n ? tot.P1 / n : 0, P2: n ? tot.P2 / n : 0 };
+}
+
+export interface PontoLiga {
+  chave: string;
+  pesoLiquido: number;
+  produtividade: number | null;
+}
+
+/** Net weight and weighted productivity per period (for a press × alloy combined chart). */
+export function serieVolumeProdutividade(rows: RegistroProducao[], g: Granularidade): PontoLiga[] {
+  const map = new Map<string, { liq: number; tempo: number }>();
+  for (const r of rows) {
+    if (!r.data_producao) continue;
+    const chave = g === "mes" ? r.data_producao.slice(0, 7) : r.data_producao;
+    const c = map.get(chave) ?? { liq: 0, tempo: 0 };
+    c.liq += Number(r.peso_liquido_kg ?? 0);
+    c.tempo += Number(r.tempo_min ?? 0);
+    map.set(chave, c);
+  }
+  return [...map.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([chave, c]) => ({ chave, pesoLiquido: c.liq, produtividade: c.tempo > 0 ? (c.liq * 60) / c.tempo : null }));
+}
+
+/** True when the range is exactly one calendar year (01/01 → 31/12 of the same year). */
+export const ehAnoFechado = (inicio: string | null | undefined, fim: string | null | undefined) =>
+  !!inicio && !!fim && inicio.slice(0, 4) === fim.slice(0, 4) && inicio.slice(5) === "01-01" && fim.slice(5) === "12-31";
+
+/** The month of `fimIso` and the `anteriores` months before it, oldest first ("2026-08" … "2026-11"). */
+export function mesesHistorico(fimIso: string, anteriores = 3): string[] {
+  const y = Number(fimIso.slice(0, 4));
+  const m = Number(fimIso.slice(5, 7)) - 1;
+  const out: string[] = [];
+  for (let i = anteriores; i >= 0; i--) {
+    const d = new Date(Date.UTC(y, m - i, 1));
+    out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
+  }
+  return out;
+}
+
+/** Last day of a "yyyy-mm" month as yyyy-mm-dd. */
+export const fimDoMes = (mes: string) => {
+  const d = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0));
+  return `${mes}-${String(d.getUTCDate()).padStart(2, "0")}`;
+};
+
+export type ClasseUnidade = "INTERNO" | "EXTERNO" | "MISTO" | "-";
+
+export interface LinhaTopFerramenta {
+  ferramentaBase: string;
+  unidade: ClasseUnidade;
+  pesoLiquido: number;
+  produtividade: number | null;
+  /** Net weight per month key, from the history rows. */
+  porMes: Record<string, number>;
+}
+
+/**
+ * Top N ferramentas base by net weight (sequences summed). Unidade de negócio is INTERNO/EXTERNO when every
+ * record agrees, MISTO when both appear. `historico` rows feed the per-month columns.
+ */
+export function topFerramentasBase(
+  rows: RegistroProducao[],
+  n = 10,
+  historico: RegistroProducao[] = [],
+  meses: string[] = [],
+): LinhaTopFerramenta[] {
+  const map = new Map<string, { liq: number; tempo: number; un: Set<string> }>();
+  for (const r of rows) {
+    const nome = r.ferramenta_base?.trim() || SEM_FERRAMENTA_BASE;
+    const c = map.get(nome) ?? { liq: 0, tempo: 0, un: new Set<string>() };
+    c.liq += Number(r.peso_liquido_kg ?? 0);
+    c.tempo += Number(r.tempo_min ?? 0);
+    const u = r.unidade_negocio?.trim().toUpperCase();
+    if (u) c.un.add(u);
+    map.set(nome, c);
+  }
+  const top = [...map.entries()].sort((a, b) => b[1].liq - a[1].liq || ordemNatural(a[0], b[0])).slice(0, n);
+  const nomes = new Set(top.map(([k]) => k));
+  const hist = new Map<string, Record<string, number>>();
+  for (const r of historico) {
+    const nome = r.ferramenta_base?.trim() || SEM_FERRAMENTA_BASE;
+    const mes = r.data_producao?.slice(0, 7);
+    if (!nomes.has(nome) || !mes || !meses.includes(mes)) continue;
+    const rec = hist.get(nome) ?? {};
+    rec[mes] = (rec[mes] ?? 0) + Number(r.peso_liquido_kg ?? 0);
+    hist.set(nome, rec);
+  }
+  return top.map(([ferramentaBase, c]) => {
+    const unidade: ClasseUnidade =
+      c.un.size === 0 ? "-" : c.un.size > 1 ? "MISTO" : c.un.has("INTERNO") ? "INTERNO" : c.un.has("EXTERNO") ? "EXTERNO" : "MISTO";
+    const porMes: Record<string, number> = {};
+    for (const m of meses) porMes[m] = hist.get(ferramentaBase)?.[m] ?? 0;
+    return { ferramentaBase, unidade, pesoLiquido: c.liq, produtividade: c.tempo > 0 ? (c.liq * 60) / c.tempo : null, porMes };
+  });
+}
