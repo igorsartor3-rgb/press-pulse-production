@@ -545,13 +545,13 @@ export function ordenarFerramentasBase(
 
 // ---------- PDF report helpers ----------
 
-/** Net weight per press divided by the number of distinct months present in the rows (kg/mês). */
-export function mediaMensalPorPrensa(rows: RegistroProducao[]): { meses: number; P1: number; P2: number } {
+/** Selected weight per press divided by the number of distinct months present in the rows (kg/mês). */
+export function mediaMensalPorPrensa(rows: RegistroProducao[], metrica: MetricaPeso = "liquido"): { meses: number; P1: number; P2: number } {
   const meses = new Set<string>();
   const tot = { P1: 0, P2: 0 };
   for (const r of rows) {
     if (r.data_producao) meses.add(r.data_producao.slice(0, 7));
-    const v = Number(r.peso_liquido_kg ?? 0);
+    const v = pesoDe(r, metrica);
     if (r.prensa_id === "P1") tot.P1 += v;
     else if (r.prensa_id === "P2") tot.P2 += v;
   }
@@ -602,6 +602,22 @@ export const fimDoMes = (mes: string) => {
   const d = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0));
   return `${mes}-${String(d.getUTCDate()).padStart(2, "0")}`;
 };
+
+export interface IntervaloHistorico {
+  inicio: string;
+  fim: string;
+  meses: string[];
+}
+
+/** Full four-month range for the PDF top-10 history; null for a closed calendar year or incomplete period. */
+export function intervaloHistorico(periodo: { inicio: string | null; fim: string | null }): IntervaloHistorico | null {
+  if (!periodo.inicio || !periodo.fim || ehAnoFechado(periodo.inicio, periodo.fim)) return null;
+  const meses = mesesHistorico(periodo.fim);
+  const primeiro = meses[0];
+  const ultimo = meses.at(-1);
+  if (!primeiro || !ultimo) return null;
+  return { inicio: `${primeiro}-01`, fim: fimDoMes(ultimo), meses };
+}
 
 export type ClasseUnidade = "INTERNO" | "EXTERNO" | "MISTO" | "-";
 

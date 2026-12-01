@@ -7,3 +7,6 @@
 - [x] Unidade de negócio no Mix de produção
 - [x] Eficiência mensal sem filtro de data, diária com filtro
 - [x] Gráfico de tempo de trabalho (horas) por prensa
+- [x] Alinhar Produção por prensa e Mix de produção sem espaço vazio
+- [x] Buscar mês atual + 3 anteriores ao gerar o PDF, exceto em ano fechado
+- [x] Validar PDF gerado, testes e painel no navegador

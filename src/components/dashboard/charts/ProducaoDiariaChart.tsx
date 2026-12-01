@@ -115,7 +115,7 @@ export function ProducaoDiariaChart({ rows, metrica, granularidade, filtros, onC
   );
 
   return (
-    <div className="flex h-full flex-col gap-4">
+    <div className="flex h-full min-h-80 flex-col gap-4">
       <div className="flex flex-wrap gap-2">
         {presentes.map((s) => (
           <button
@@ -137,7 +137,7 @@ export function ProducaoDiariaChart({ rows, metrica, granularidade, filtros, onC
           </button>
         ))}
       </div>
-      <ChartContainer config={config} className="aspect-auto h-72 w-full">
+      <ChartContainer config={config} className="aspect-auto min-h-72 w-full flex-1">
         {granularidade === "mes" ? (
           <BarChart data={data} margin={{ left: 4, right: 12, top: 8 }} barGap={4}>
             <CartesianGrid vertical={false} strokeDasharray="3 3" />

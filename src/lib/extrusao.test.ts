@@ -24,6 +24,7 @@ import {
   mediaMensalPorPrensa,
   mesesHistorico,
   topFerramentasBase,
+  intervaloHistorico,
 } from "./extrusao";
 
 const row = (p: Partial<RegistroProducao>): RegistroProducao => ({
@@ -345,6 +346,7 @@ describe("relatório PDF", () => {
       row({ id: 3, prensa_id: "P2", data_producao: "2026-02-11", peso_liquido_kg: 50 }),
     ];
     expect(mediaMensalPorPrensa(rs)).toEqual({ meses: 2, P1: 200, P2: 25 });
+    expect(mediaMensalPorPrensa(rs.map((r) => ({ ...r, peso_bruto_kg: 1000 })), "bruto")).toEqual({ meses: 2, P1: 1000, P2: 500 });
   });
 
   it("histórico traz o mês selecionado e os 3 anteriores", () => {
@@ -355,6 +357,15 @@ describe("relatório PDF", () => {
   it("ano inteiro fechado omite o histórico", () => {
     expect(ehAnoFechado("2026-01-01", "2026-12-31")).toBe(true);
     expect(ehAnoFechado("2026-01-05", "2026-11-15")).toBe(false);
+    expect(intervaloHistorico({ inicio: "2026-01-01", fim: "2026-12-31" })).toBeNull();
+  });
+
+  it("busca os meses completos do mês atual e dos 3 anteriores", () => {
+    expect(intervaloHistorico({ inicio: "2026-11-01", fim: "2026-11-15" })).toEqual({
+      inicio: "2026-08-01",
+      fim: "2026-11-30",
+      meses: ["2026-08", "2026-09", "2026-10", "2026-11"],
+    });
   });
 
   it("ferramenta com registros internos e externos é MISTO", () => {

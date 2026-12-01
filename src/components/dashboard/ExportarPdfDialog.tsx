@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Download, FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,7 +13,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { formatDataHora, type Filtros, type MetricaPeso, type RegistroProducao } from "@/lib/extrusao";
+import {
+  aplicarFiltros,
+  formatDataHora,
+  intervaloHistorico,
+  type Filtros,
+  type MetricaPeso,
+  type RegistroProducao,
+} from "@/lib/extrusao";
+import { producaoQueryOptions } from "@/lib/producao-queries";
 import type { BlocoRelatorio } from "@/lib/relatorio-pdf";
 
 const BLOCOS: { id: BlocoRelatorio; label: string; desc: string }[] = [
@@ -46,6 +55,7 @@ function baixar(blob: Blob, nome: string) {
 }
 
 export function ExportarPdfDialog({ rows, filtros, periodo, ultimaAtualizacao, metrica }: Props) {
+  const queryClient = useQueryClient();
   const [aberto, setAberto] = useState(false);
   const [blocos, setBlocos] = useState<Set<BlocoRelatorio>>(() => new Set(BLOCOS.map((b) => b.id)));
   const [gerando, setGerando] = useState(false);
@@ -72,7 +82,13 @@ export function ExportarPdfDialog({ rows, filtros, periodo, ultimaAtualizacao, m
     try {
       // Let the spinner paint before the (synchronous) PDF build.
       await new Promise((r) => setTimeout(r, 30));
-      const { gerarRelatorioPdf } = await import("@/lib/relatorio-pdf");
+      const intervalo = blocos.has("resumo") ? intervaloHistorico(periodo) : null;
+      const [{ gerarRelatorioPdf }, historicoBruto] = await Promise.all([
+        import("@/lib/relatorio-pdf"),
+        intervalo
+          ? queryClient.fetchQuery(producaoQueryOptions({ inicio: intervalo.inicio, fim: intervalo.fim }))
+          : Promise.resolve(null),
+      ]);
       const agora = new Date();
       const blob = gerarRelatorioPdf({
         rows,
@@ -82,6 +98,9 @@ export function ExportarPdfDialog({ rows, filtros, periodo, ultimaAtualizacao, m
         geradoEm: formatDataHora(agora.toISOString()),
         metrica,
         blocos: BLOCOS.map((b) => b.id).filter((id) => blocos.has(id)),
+        ...(historicoBruto && intervalo
+          ? { historico: aplicarFiltros(historicoBruto, filtros), mesesHist: intervalo.meses }
+          : {}),
       });
       const dia = formatDataHora(agora.toISOString()).slice(0, 10).split("/").reverse().join("-");
       setArquivo({ blob, nome: `ESAF-Extrusao-Resumo-${dia}.pdf` });

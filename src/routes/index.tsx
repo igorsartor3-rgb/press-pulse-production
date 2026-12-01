@@ -195,6 +195,7 @@ function Dashboard() {
             description={`Peso ${metrica === "liquido" ? "líquido" : "bruto"} por ${granularidade === "mes" ? "mês" : "dia"} de apontamento (kg)${granularidade === "mes" ? " · escolha uma data para ver por dia" : ""}`}
             icon={LineChart}
             className="lg:col-span-2"
+            contentClassName="flex min-h-0 flex-col"
             actions={<MetricaToggle value={metrica} onChange={setMetrica} />}
           >
             <ProducaoDiariaChart rows={rows} metrica={metrica} granularidade={granularidade} filtros={filtros} onChange={onChange} />

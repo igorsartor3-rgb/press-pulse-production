@@ -185,11 +185,11 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
     const g = granularidadeDe(d.filtros);
     const pontos = producaoPorPeriodo(d.rows, d.metrica, g);
     tituloSecao(
-      `Produção ${g === "mes" ? "mensal" : "diária"} por prensa · peso ${d.metrica === "liquido" ? "líquido" : "bruto"} (kg)`,
+      `Produção ${g === "mes" ? "mensal" : "diária"} por prensa · peso ${d.metrica === "liquido" ? "líquido" : "bruto"} (t)`,
     );
     const alto = 62;
     garantirEspaco(alto + 12);
-    desenharGrafico(doc, pontos, g, M, y, larg, alto, mediaMensalPorPrensa(d.rows));
+    desenharGrafico(doc, pontos, g, M, y, larg, alto, mediaMensalPorPrensa(d.rows, d.metrica));
     y += alto + 12;
   }
 
@@ -225,7 +225,8 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
           (r) => r.prensa_id === p && (r.liga?.trim() || "Não informado") === liga.nome,
         );
         const top = topFerramentasBase(rowsL, 10, histL, meses);
-        garantirEspaco(22);
+        // Keep each compact top-10 table together instead of leaving a few rows on the next page.
+        garantirEspaco(72);
         subtitulo(`Top 10 ferramentas base · ${p} · Liga ${liga.nome}${meses.length ? " · volume líquido nos últimos meses (kg)" : ""}`);
         const extras = meses.map((m) => formatMesAnoCurto(m));
         const cs: Record<number, { halign: "right" | "left" | "center" }> = {
@@ -416,7 +417,7 @@ function desenharGrafico(
         if (n <= 24) {
           doc.setFontSize(5.5);
           doc.setTextColor(...COR.texto);
-          doc.text(nfT.format(v / 1000), cx - bw + j * bw + (bw * 0.92) / 2, top - 1, { align: "center" });
+          doc.text(toneladas(v), cx - bw + j * bw + (bw * 0.92) / 2, top - 1, { align: "center" });
         }
       });
     });
@@ -469,7 +470,8 @@ function desenharCombinado(
   const eixoW = 14;
   const px = x0 + eixoW;
   const pw = w - eixoW * 2;
-  const ph = h - 8;
+  const ph = h - 13;
+  const baseY = y0 + 5 + ph;
   if (pontos.length === 0) {
     doc.setFontSize(9);
     doc.setTextColor(...COR.suave);
@@ -478,8 +480,8 @@ function desenharCombinado(
   }
   const maxV = Math.max(1, ...pontos.map((p) => p.pesoLiquido));
   const maxP = Math.max(1, ...pontos.map((p) => p.produtividade ?? 0)) * 1.1;
-  const yV = (v: number) => y0 + ph - (v / maxV) * ph;
-  const yP = (v: number) => y0 + ph - (v / maxP) * ph;
+  const yV = (v: number) => baseY - (v / maxV) * ph;
+  const yP = (v: number) => baseY - (v / maxP) * ph;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(6.5);
   doc.setLineWidth(0.1);
@@ -500,16 +502,16 @@ function desenharCombinado(
     const cx = px + slot * i + slot / 2;
     const top = yV(p.pesoLiquido);
     doc.setFillColor(...corBarra);
-    doc.rect(cx - bw / 2, top, bw, y0 + ph - top, "F");
+    doc.rect(cx - bw / 2, top, bw, baseY - top, "F");
     if (n <= 24 && p.pesoLiquido > 0) {
       doc.setFontSize(5.5);
       doc.setTextColor(...COR.texto);
-      doc.text(nfT.format(p.pesoLiquido / 1000), cx, top - 1, { align: "center" });
+      doc.text(toneladas(p.pesoLiquido), cx, top - 1, { align: "center" });
     }
     if (i % passo === 0) {
       doc.setFontSize(6.5);
       doc.setTextColor(...COR.suave);
-      doc.text(rotuloPeriodo(p.chave, g, true), cx, y0 + ph + 4.5, { align: "center" });
+      doc.text(rotuloPeriodo(p.chave, g, true), cx, baseY + 4.5, { align: "center" });
     }
   });
   doc.setDrawColor(...COR.grafite);
