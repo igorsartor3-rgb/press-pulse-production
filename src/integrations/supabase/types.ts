@@ -43,6 +43,7 @@ export type Database = {
           unidade_negocio: string | null
           vida_util_ferramenta: number | null
         }
+        ComputedFields: never
         Insert: {
           cor?: string | null
           data_apontamento?: string | null
@@ -133,6 +134,7 @@ export type Database = {
           unidade_negocio: string | null
           vida_util_ferramenta: number | null
         }
+        ComputedFields: never
         Insert: {
           cor?: string | null
           data_apontamento?: string | null
@@ -223,6 +225,7 @@ export type Database = {
           unidade_negocio: string | null
           vida_util_ferramenta: number | null
         }
+        ComputedFields: never
         Insert: {
           cor?: string | null
           data_apontamento?: string | null
