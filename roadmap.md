@@ -10,3 +10,6 @@
 - [x] Alinhar Produção por prensa e Mix de produção sem espaço vazio
 - [x] Buscar mês atual + 3 anteriores ao gerar o PDF, exceto em ano fechado
 - [x] Validar PDF gerado, testes e painel no navegador
+- [ ] Converter pesos das tabelas do PDF para t, preservando KPIs em kg e classificação de unidade
+- [ ] Corrigir margens, títulos e paginação dos blocos Top 10 do PDF
+- [ ] Validar exportação com filtros e conferir visualmente o PDF

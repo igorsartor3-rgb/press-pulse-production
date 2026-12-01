@@ -53,8 +53,10 @@ const COR = {
 };
 
 const M = 14; // page margin (mm)
+const TOPO = 22; // Safe content area on continuation pages (mm).
 
 const dec = (v: number | null) => (v == null ? "-" : formatDec1(v));
+export const pesoEmToneladas = (kg: number) => kg / 1000;
 
 export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
@@ -66,27 +68,35 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
   const garantirEspaco = (alto: number) => {
     if (y + alto > H - 16) {
       doc.addPage();
-      y = M;
+      y = TOPO;
     }
   };
 
-  const subtitulo = (t: string) => {
+  const linhasSubtitulo = (t: string): string[] => {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.5);
-    doc.setTextColor(...COR.suave);
-    doc.text(t, M, y + 3);
-    y += 5;
+    return doc.splitTextToSize(t, larg);
   };
 
-  const tituloSecao = (t: string) => {
-    garantirEspaco(30);
+  const subtitulo = (t: string) => {
+    const linhas = linhasSubtitulo(t);
+    doc.setTextColor(...COR.suave);
+    doc.text(linhas, M, y + 3, { lineHeightFactor: 1.4 });
+    y += linhas.length * 4.2 + 3;
+  };
+
+  const tituloSecao = (t: string, espacoConteudo = 20) => {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    const linhas: string[] = doc.splitTextToSize(t, larg - 3.5);
+    garantirEspaco(linhas.length * 5 + 4 + espacoConteudo);
     doc.setFillColor(...COR.ambar);
     doc.rect(M, y, 1.2, 5, "F");
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
     doc.setTextColor(...COR.texto);
-    doc.text(t, M + 3.5, y + 4);
-    y += 9;
+    doc.text(linhas, M + 3.5, y + 4, { lineHeightFactor: 1.3 });
+    y += linhas.length * 5 + 4;
   };
 
   // ---------- Cabeçalho ESAF ----------
@@ -184,11 +194,11 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
   if (blocos.has("grafico")) {
     const g = granularidadeDe(d.filtros);
     const pontos = producaoPorPeriodo(d.rows, d.metrica, g);
+    const alto = 62;
     tituloSecao(
       `Produção ${g === "mes" ? "mensal" : "diária"} por prensa · peso ${d.metrica === "liquido" ? "líquido" : "bruto"} (t)`,
+      alto + 12,
     );
-    const alto = 62;
-    garantirEspaco(alto + 12);
     desenharGrafico(doc, pontos, g, M, y, larg, alto, mediaMensalPorPrensa(d.rows, d.metrica));
     y += alto + 12;
   }
@@ -213,11 +223,10 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
       for (const liga of ligas.filter((l) => l.pesoLiquido > 0).slice(0, 6)) {
         const rowsL = rowsP.filter((r) => (r.liga?.trim() || "Não informado") === liga.nome);
         const alto = 52;
-        garantirEspaco(alto + 26);
-        tituloSecao(`${p} · Liga ${liga.nome}`);
-        subtitulo(
-          `Volume líquido (barras, t) e produtividade (linha, kg/h) por ${g === "mes" ? "mês" : "dia"} · Prensa ${p} · Liga ${liga.nome}`,
-        );
+        const descricao = `Volume líquido (barras, t) e produtividade (linha, kg/h) por ${g === "mes" ? "mês" : "dia"}`;
+        const alturaDescricao = linhasSubtitulo(descricao).length * 4.2 + 3;
+        tituloSecao(`${p} · Liga ${liga.nome}`, alturaDescricao + alto + 10);
+        subtitulo(descricao);
         desenharCombinado(doc, serieVolumeProdutividade(rowsL, g), g, M, y, larg, alto, p === "P1" ? COR.ambar : COR.aco);
         y += alto + 10;
 
@@ -225,9 +234,7 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
           (r) => r.prensa_id === p && (r.liga?.trim() || "Não informado") === liga.nome,
         );
         const top = topFerramentasBase(rowsL, 10, histL, meses);
-        // Keep each compact top-10 table together instead of leaving a few rows on the next page.
-        garantirEspaco(72);
-        subtitulo(`Top 10 ferramentas base · ${p} · Liga ${liga.nome}${meses.length ? " · volume líquido nos últimos meses (kg)" : ""}`);
+        const tituloTop = `Top 10 ferramentas base · ${p} · Liga ${liga.nome}${meses.length ? " · histórico de peso líquido (t)" : ""}`;
         const extras = meses.map((m) => formatMesAnoCurto(m));
         const cs: Record<number, { halign: "right" | "left" | "center" }> = {
           0: { halign: "right" },
@@ -236,20 +243,31 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
           4: { halign: "right" },
         };
         extras.forEach((_, i) => (cs[5 + i] = { halign: "right" }));
-        autoTable(doc, {
-          startY: y,
-          margin: { left: M, right: M, bottom: 16 },
-          head: [["#", "Ferramenta base", "Unidade", "Peso líq. (kg)", "Produtividade (kg/h)", ...extras]],
+        const opcoesTop = {
+          margin: { top: TOPO, left: M, right: M, bottom: 16 },
+          pageBreak: "avoid" as const,
+          head: [["#", "Ferramenta base", "Unidade", "Peso líq. (t)", "Produtividade (kg/h)", ...extras]],
           body: top.map((t, i) => [
             String(i + 1),
             t.ferramentaBase,
             t.unidade,
-            formatKg(t.pesoLiquido),
+            toneladas(t.pesoLiquido),
             dec(t.produtividade),
-            ...meses.map((m) => (t.porMes[m] ? formatKg(t.porMes[m]!) : "-")),
+            ...meses.map((m) => {
+              const peso = t.porMes[m];
+              return peso == null ? "-" : toneladas(peso);
+            }),
           ]),
           ...estiloTabela(7.5, cs),
-        });
+        };
+        // Measure wrapped headers and cells using the same table engine, not a fixed estimate.
+        const medicao = new jsPDF({ unit: "mm", format: "a4" });
+        autoTable(medicao, { ...opcoesTop, startY: TOPO });
+        const alturaTabela = ultimaY(medicao) - TOPO;
+        const alturaTitulo = linhasSubtitulo(tituloTop).length * 4.2 + 3;
+        garantirEspaco(alturaTitulo + alturaTabela + 2);
+        subtitulo(tituloTop);
+        autoTable(doc, { ...opcoesTop, startY: y });
         y = ultimaY(doc) + 10;
       }
     }
@@ -262,13 +280,13 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
     tituloSecao(`Apontamentos por ferramenta base (${linhas.length.toLocaleString("pt-BR")})`);
     autoTable(doc, {
       startY: y,
-      margin: { left: M, right: M, bottom: 16 },
-      head: [["Ferramenta base", "Corridas", "Peso Bruto (kg)", "Peso Líq. (kg)", "Tempo total (min)", "Produtividade (kg/h)"]],
+      margin: { top: TOPO, left: M, right: M, bottom: 16 },
+      head: [["Ferramenta base", "Corridas", "Peso bruto (t)", "Peso líq. (t)", "Tempo total (min)", "Produtividade (kg/h)"]],
       body: linhas.map((l) => [
         l.ferramentaBase,
         l.corridas.toLocaleString("pt-BR"),
-        formatKg(l.pesoBruto),
-        formatKg(l.pesoLiquido),
+        toneladas(l.pesoBruto),
+        toneladas(l.pesoLiquido),
         formatKg(l.tempoMin),
         dec(l.produtividade),
       ]),
@@ -280,8 +298,8 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
     const ordenados = ordenarApontamentos(d.rows, "data", "desc");
     autoTable(doc, {
       startY: y,
-      margin: { left: M, right: M, bottom: 16 },
-      head: [["Produto", "Ferramenta", "OP", "Data", "Fusão", "Tempo (min)", "Peso Líq. (kg)", "Prod. Serra (kg/h)"]],
+      margin: { top: TOPO, left: M, right: M, bottom: 16 },
+      head: [["Produto", "Ferramenta", "OP", "Data", "Fusão", "Tempo (min)", "Peso líq. (t)", "Prod. Serra (kg/h)"]],
       body: ordenados.map((r) => [
         r.produto ?? "-",
         r.ferramenta ?? "-",
@@ -289,7 +307,7 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
         r.data_producao ? formatDateBR(r.data_producao) : (r.data_apontamento ?? "-"),
         r.fusao ?? "-",
         r.tempo_min == null ? "-" : formatKg(Number(r.tempo_min)),
-        r.peso_liquido_kg == null ? "-" : formatDec1(Number(r.peso_liquido_kg)),
+        r.peso_liquido_kg == null ? "-" : toneladas(Number(r.peso_liquido_kg)),
         r.prod_serra_kgh == null ? "-" : formatDec1(Number(r.prod_serra_kgh)),
       ]),
       ...estiloTabela(7, {
@@ -340,13 +358,13 @@ const estiloTabela = (fontSize: number, columnStyles: Record<number, EstiloColun
 function tabelaResumo(doc: jsPDF, linhas: LinhaResumo[], rotulo: string, startY: number) {
   autoTable(doc, {
     startY,
-    margin: { left: M, right: M, bottom: 16 },
-    head: [[rotulo, "Apontamentos", "Peso bruto (kg)", "Peso líquido (kg)", "Part. (%)", "Eficiência (%)", "Produtividade (kg/h)"]],
+    margin: { top: TOPO, left: M, right: M, bottom: 16 },
+    head: [[rotulo, "Apontamentos", "Peso bruto (t)", "Peso líquido (t)", "Part. (%)", "Eficiência (%)", "Produtividade (kg/h)"]],
     body: linhas.map((l) => [
       l.nome,
       l.registros.toLocaleString("pt-BR"),
-      formatKg(l.pesoBruto),
-      formatKg(l.pesoLiquido),
+      toneladas(l.pesoBruto),
+      toneladas(l.pesoLiquido),
       formatDec1(l.participacao),
       dec(l.eficiencia),
       dec(l.produtividade),
@@ -358,8 +376,8 @@ function tabelaResumo(doc: jsPDF, linhas: LinhaResumo[], rotulo: string, startY:
 const nfT = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nfT0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 /** kg → "469,2 t". */
-const toneladas = (kg: number) => `${nfT.format(kg / 1000)} t`;
-const eixoT = (kg: number) => `${(kg >= 10_000 ? nfT0 : nfT).format(kg / 1000)} t`;
+const toneladas = (kg: number) => `${nfT.format(pesoEmToneladas(kg))} t`;
+const eixoT = (kg: number) => `${(kg >= 10_000 ? nfT0 : nfT).format(pesoEmToneladas(kg))} t`;
 const formatMesAnoCurto = (m: string) => rotuloPeriodo(m, "mes", true);
 
 function desenharGrafico(
@@ -376,7 +394,8 @@ function desenharGrafico(
   const baseH = 8;
   const px = x0 + eixoW;
   const pw = w - eixoW;
-  const ph = h - baseH;
+  const ph = h - baseH - 5;
+  const plotY = y0 + 5;
   if (pontos.length === 0) {
     doc.setFontSize(9);
     doc.setTextColor(...COR.suave);
@@ -384,7 +403,7 @@ function desenharGrafico(
     return;
   }
   const max = Math.max(1, ...pontos.map((p) => Math.max(p.P1, p.P2)));
-  const escala = (v: number) => y0 + ph - (v / max) * ph;
+  const escala = (v: number) => plotY + ph - (v / max) * ph;
 
   // Grade e eixo Y
   doc.setFont("helvetica", "normal");
@@ -413,7 +432,7 @@ function desenharGrafico(
         if (v <= 0) return;
         doc.setFillColor(...(s === "P1" ? COR.ambar : COR.aco));
         const top = escala(v);
-        doc.rect(cx - bw + j * bw, top, bw * 0.92, y0 + ph - top, "F");
+        doc.rect(cx - bw + j * bw, top, bw * 0.92, plotY + ph - top, "F");
         if (n <= 24) {
           doc.setFontSize(5.5);
           doc.setTextColor(...COR.texto);
@@ -427,7 +446,10 @@ function desenharGrafico(
       doc.setDrawColor(...(s === "P1" ? COR.ambar : COR.aco));
       doc.setLineWidth(0.5);
       for (let i = 1; i < n; i++) {
-        doc.line(px + slot * (i - 0.5), escala(pontos[i - 1]![s]), px + slot * (i + 0.5), escala(pontos[i]![s]));
+        const anterior = pontos[i - 1];
+        const atual = pontos[i];
+        if (!anterior || !atual) continue;
+        doc.line(px + slot * (i - 0.5), escala(anterior[s]), px + slot * (i + 0.5), escala(atual[s]));
       }
     });
     doc.setLineWidth(0.1);
@@ -438,7 +460,7 @@ function desenharGrafico(
   doc.setFontSize(6.5);
   pontos.forEach((p, i) => {
     if (i % passoRotulo !== 0) return;
-    doc.text(rotuloPeriodo(p.chave, g, true), px + slot * i + slot / 2, y0 + ph + 4.5, { align: "center" });
+    doc.text(rotuloPeriodo(p.chave, g, true), px + slot * i + slot / 2, plotY + ph + 4.5, { align: "center" });
   });
 
   // Legenda
