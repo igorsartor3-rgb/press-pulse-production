@@ -29,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { FiltroCombobox, FiltroSelect } from "@/components/dashboard/FiltroControles";
+import { PerfilImagem } from "@/components/dashboard/PerfilImagem";
 import {
   agruparPorFerramentaBase,
   buscarApontamentos,
@@ -175,9 +176,10 @@ function TabelaAgrupada({ rows, busca, onSelecionar }: { rows: RegistroProducao[
                       <button
                         type="button"
                         title="Ver sequências e OPs desta ferramenta"
-                        className="inline-flex items-center gap-1.5 text-left font-medium hover:text-primary"
+                        className="inline-flex items-center gap-2 text-left font-medium hover:text-primary"
                       >
-                        {l.ferramentaBase}
+                        <PerfilImagem ferramentaBase={l.ferramentaBase} />
+                        <span>{l.ferramentaBase}</span>
                         <ChevronRight className="size-3 text-muted-foreground" />
                       </button>
                     ) : (
@@ -227,10 +229,13 @@ function TabelaDetalhada({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/30 px-5 py-2.5 text-xs">
-        <span className="font-mono text-muted-foreground">
-          Ferramenta base <span className="font-semibold text-primary">{filtros.ferramentaBase}</span> ·{" "}
-          {rows.length.toLocaleString("pt-BR")} corridas · {sequencias.toLocaleString("pt-BR")} sequências ·{" "}
-          {ops.toLocaleString("pt-BR")} OPs
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-muted-foreground">
+          <PerfilImagem ferramentaBase={filtros.ferramentaBase} />
+          <span>
+            Ferramenta base <span className="font-semibold text-primary">{filtros.ferramentaBase}</span> ·{" "}
+            {rows.length.toLocaleString("pt-BR")} corridas · {sequencias.toLocaleString("pt-BR")} sequências ·{" "}
+            {ops.toLocaleString("pt-BR")} OPs
+          </span>
         </span>
         <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onChange({ ferramentaBase: undefined })}>
           <ArrowLeft className="size-3.5" />

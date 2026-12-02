@@ -90,7 +90,7 @@ export function ExportarPdfDialog({ rows, filtros, periodo, ultimaAtualizacao, m
           : Promise.resolve(null),
       ]);
       const agora = new Date();
-      const blob = gerarRelatorioPdf({
+      const blob = await gerarRelatorioPdf({
         rows,
         filtros,
         periodo,

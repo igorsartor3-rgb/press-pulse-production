@@ -3,7 +3,8 @@
  * and the file is small. Loaded on demand from the export dialog (browser only).
  */
 import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
+import autoTable, { type CellHookData } from "jspdf-autotable";
+import { carregarImagensPerfis, type ImagensPerfis } from "@/lib/perfil-imagem";
 import {
   agruparPorFerramentaBase,
   computeKpis,
@@ -58,7 +59,11 @@ const TOPO = 22; // Safe content area on continuation pages (mm).
 const dec = (v: number | null) => (v == null ? "-" : formatDec1(v));
 export const pesoEmToneladas = (kg: number) => kg / 1000;
 
-export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
+export async function gerarRelatorioPdf(d: DadosRelatorio): Promise<Blob> {
+  // Wait for every thumbnail to load or fail; failed profiles are omitted without reserving space.
+  const imagensPerfis: ImagensPerfis = d.blocos.includes("resumo")
+    ? await carregarImagensPerfis(basesTop10Relatorio(d))
+    : {};
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
@@ -243,6 +248,7 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
           4: { halign: "right" },
         };
         extras.forEach((_, i) => (cs[5 + i] = { halign: "right" }));
+        const estiloBaseTop = estiloTabela(7.5, cs);
         const opcoesTop = {
           margin: { top: TOPO, left: M, right: M, bottom: 16 },
           pageBreak: "avoid" as const,
@@ -258,7 +264,27 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
               return peso == null ? "-" : toneladas(peso);
             }),
           ]),
-          ...estiloTabela(7.5, cs),
+          ...estiloBaseTop,
+          didParseCell: (data: CellHookData) => {
+            estiloBaseTop.didParseCell(data);
+            if (data.section !== "body" || data.column.index !== 1) return;
+            const base = top[data.row.index]?.ferramentaBase;
+            if (!base || !imagensPerfis[base]) return;
+            data.cell.styles.minCellHeight = 10;
+            data.cell.styles.cellPadding = { top: 1.6, right: 1.6, bottom: 1.6, left: 11 };
+          },
+          didDrawCell: (data: CellHookData) => {
+            if (data.section !== "body" || data.column.index !== 1) return;
+            const base = top[data.row.index]?.ferramentaBase;
+            const imagem = base ? imagensPerfis[base] : undefined;
+            if (!imagem) return;
+            desenharMiniaturaPerfil(
+              data.doc as unknown as jsPDF,
+              imagem,
+              data.cell.x + 1.2,
+              data.cell.y + (data.cell.height - 8) / 2,
+            );
+          },
         };
         // Measure wrapped headers and cells using the same table engine, not a fixed estimate.
         const medicao = new jsPDF({ unit: "mm", format: "a4" });
@@ -336,7 +362,40 @@ export function gerarRelatorioPdf(d: DadosRelatorio): Blob {
   return doc.output("blob");
 }
 
+function basesTop10Relatorio(d: DadosRelatorio): Set<string> {
+  const bases = new Set<string>();
+  const meses = d.mesesHist ?? [];
+  const prensas = (["P1", "P2"] as const).filter((p) => d.rows.some((r) => r.prensa_id === p));
+  for (const p of prensas) {
+    const rowsP = d.rows.filter((r) => r.prensa_id === p);
+    const ligas = resumoPor(rowsP, "liga");
+    for (const liga of ligas.filter((l) => l.pesoLiquido > 0).slice(0, 6)) {
+      const rowsL = rowsP.filter((r) => (r.liga?.trim() || "Não informado") === liga.nome);
+      const histL = (d.historico ?? []).filter(
+        (r) => r.prensa_id === p && (r.liga?.trim() || "Não informado") === liga.nome,
+      );
+      for (const linha of topFerramentasBase(rowsL, 10, histL, meses)) bases.add(linha.ferramentaBase);
+    }
+  }
+  return bases;
+}
+
 const ultimaY = (doc: jsPDF) => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+
+/** White, lightly bordered square with the same object-contain behavior as the dashboard thumbnail. */
+function desenharMiniaturaPerfil(doc: jsPDF, imagem: HTMLImageElement, x: number, y: number) {
+  const tamanho = 8;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(...COR.linha);
+  doc.roundedRect(x, y, tamanho, tamanho, 0.6, 0.6, "FD");
+  const larguraNatural = imagem.naturalWidth || imagem.width;
+  const alturaNatural = imagem.naturalHeight || imagem.height;
+  if (larguraNatural <= 0 || alturaNatural <= 0) return;
+  const escala = Math.min((tamanho - 0.8) / larguraNatural, (tamanho - 0.8) / alturaNatural);
+  const largura = larguraNatural * escala;
+  const altura = alturaNatural * escala;
+  doc.addImage(imagem, "PNG", x + (tamanho - largura) / 2, y + (tamanho - altura) / 2, largura, altura);
+}
 
 type EstiloColuna = { halign?: "left" | "right" | "center"; cellWidth?: number; overflow?: "ellipsize" };
 
@@ -345,7 +404,7 @@ const estiloTabela = (fontSize: number, columnStyles: Record<number, EstiloColun
   columnStyles,
   rowPageBreak: "avoid" as const,
   showHead: "everyPage" as const,
-  didParseCell: (data: { section: string; column: { index: number }; cell: { styles: { halign: string } } }) => {
+  didParseCell: (data: CellHookData) => {
     if (data.section === "head") data.cell.styles.halign = columnStyles[data.column.index]?.halign ?? "left";
   },
   theme: "plain" as const,

@@ -13,3 +13,5 @@
 - [x] Converter pesos das tabelas do PDF para t, preservando KPIs em kg e classificação de unidade
 - [x] Corrigir margens, títulos e paginação dos blocos Top 10 do PDF
 - [x] Validar exportação com filtros e conferir visualmente o PDF
+- [ ] Exibir imagens dos perfis na tabela da tela e nos blocos Top 10 do PDF
+- [ ] Validar carregamento, falha sem espaço quebrado e exportação com miniaturas
