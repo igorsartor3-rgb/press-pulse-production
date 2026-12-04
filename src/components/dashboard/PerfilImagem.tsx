@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { urlImagemPerfil } from "@/lib/perfil-imagem";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +11,13 @@ interface Props {
 export function PerfilImagem({ ferramentaBase, className }: Props) {
   const url = urlImagemPerfil(ferramentaBase);
   const [urlComErro, setUrlComErro] = useState<string | null>(null);
+  const ref = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    // SSR may finish the request before React attaches onError; catch that already-failed state too.
+    const imagem = ref.current;
+    if (imagem?.complete && imagem.naturalWidth === 0) setUrlComErro(url);
+  }, [url]);
 
   if (!url || urlComErro === url) return null;
 
@@ -23,6 +30,7 @@ export function PerfilImagem({ ferramentaBase, className }: Props) {
       )}
     >
       <img
+        ref={ref}
         src={url}
         alt=""
         crossOrigin="anonymous"

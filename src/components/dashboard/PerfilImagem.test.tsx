@@ -1,6 +1,8 @@
-import { fireEvent, render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PerfilImagem } from "./PerfilImagem";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("miniatura do perfil", () => {
   it("usa a URL esperada, CORS anônimo e enquadramento sem cortes", () => {
@@ -17,6 +19,13 @@ describe("miniatura do perfil", () => {
     expect(imagem).not.toBeNull();
     fireEvent.error(imagem!);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("remove uma imagem cujo erro já ocorreu antes da hidratação", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+    const { container } = render(<PerfilImagem ferramentaBase="ES-4163" />);
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it("não reserva espaço quando não há ferramenta base", () => {
