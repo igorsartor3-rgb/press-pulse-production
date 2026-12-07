@@ -7,6 +7,11 @@ import autoTable, { type CellHookData } from "jspdf-autotable";
 import { carregarImagensPerfis, type ImagensPerfis } from "@/lib/perfil-imagem";
 import {
   agruparPorFerramentaBase,
+  agruparPorSequencia,
+  formatMesAno,
+  historicoMensal,
+  totalConsolidado,
+  type LinhaConsolidada,
   computeKpis,
   ordenarFerramentasBase,
   formatDateBR,
@@ -26,7 +31,7 @@ import {
   type RegistroProducao,
 } from "@/lib/extrusao";
 
-export type BlocoRelatorio = "kpis" | "grafico" | "resumo" | "tabela";
+export type BlocoRelatorio = "kpis" | "grafico" | "resumo" | "historico" | "tabela";
 
 export interface DadosRelatorio {
   rows: RegistroProducao[];
@@ -299,6 +304,38 @@ export async function gerarRelatorioPdf(d: DadosRelatorio): Promise<Blob> {
     }
   }
 
+  // Keeps a short table on one page: moves to a new page first when it would not fit.
+  const consolidada = (titulo: string, linhas: LinhaConsolidada[], rotulo: string, fmt: (k: string) => string, comBruto: boolean) => {
+    const alto = (linhas.length + 2) * 6.2;
+    tituloSecao(titulo, alto < H - TOPO - 30 ? alto : 30);
+    const cel = (l: LinhaConsolidada) => [
+      l.apontamentos.toLocaleString("pt-BR"),
+      horas(l.tempoMin),
+      ...(comBruto ? [toneladas(l.pesoBruto)] : []),
+      toneladas(l.pesoLiquido),
+      dec(l.eficiencia),
+      dec(l.produtividade),
+    ];
+    const head = [rotulo, "Apontamentos", "Tempo (h)", ...(comBruto ? ["Peso bruto (t)"] : []), "Peso líq. (t)", "Eficiência (%)", "Produtividade (kg/h)"];
+    const direita = Object.fromEntries(head.slice(1).map((_, i) => [i + 1, { halign: "right" as const }]));
+    autoTable(doc, {
+      startY: y,
+      margin: { top: TOPO, left: M, right: M, bottom: 16 },
+      head: [head],
+      body: linhas.map((l) => [fmt(l.chave), ...cel(l)]),
+      foot: linhas.length ? [["Total / média", ...cel(totalConsolidado(linhas))]] : [],
+      showFoot: "lastPage",
+      footStyles: { fillColor: COR.linha, textColor: COR.texto, fontStyle: "bold" },
+      ...estiloTabela(8, direita),
+    });
+    y = ultimaY(doc) + 8;
+  };
+
+  // ---------- Histórico mês a mês ----------
+  if (blocos.has("historico")) {
+    consolidada("Histórico mês a mês", historicoMensal(d.rows), "Mês", formatMesAno, true);
+  }
+
   // ---------- Tabela de apontamentos ----------
   if (blocos.has("tabela") && !d.filtros.ferramentaBase) {
     // Overview: one line per ferramenta base, sequences summed (same as the dashboard table).
@@ -320,6 +357,7 @@ export async function gerarRelatorioPdf(d: DadosRelatorio): Promise<Blob> {
     });
     y = ultimaY(doc) + 8;
   } else if (blocos.has("tabela")) {
+    consolidada(`Consolidado por ferramenta / sequência · ${d.filtros.ferramentaBase}`, agruparPorSequencia(d.rows), "Ferramenta / sequência", (k) => k, false);
     tituloSecao(`Apontamentos da ferramenta base ${d.filtros.ferramentaBase} (${d.rows.length.toLocaleString("pt-BR")})`);
     const ordenados = ordenarApontamentos(d.rows, "data", "desc");
     autoTable(doc, {
@@ -436,6 +474,8 @@ const nfT = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFr
 const nfT0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 /** kg → "469,2 t". */
 const toneladas = (kg: number) => `${nfT.format(pesoEmToneladas(kg))} t`;
+/** min → "12,5 h". */
+const horas = (min: number) => `${nfT.format(min / 60)} h`;
 const eixoT = (kg: number) => `${(kg >= 10_000 ? nfT0 : nfT).format(pesoEmToneladas(kg))} t`;
 const formatMesAnoCurto = (m: string) => rotuloPeriodo(m, "mes", true);
 

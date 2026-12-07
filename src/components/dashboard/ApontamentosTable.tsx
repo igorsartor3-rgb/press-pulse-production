@@ -30,8 +30,10 @@ import {
 } from "@/components/ui/table";
 import { FiltroCombobox, FiltroSelect } from "@/components/dashboard/FiltroControles";
 import { PerfilImagem } from "@/components/dashboard/PerfilImagem";
+import { TabelaConsolidada } from "@/components/dashboard/TabelaConsolidada";
 import {
   agruparPorFerramentaBase,
+  agruparPorSequencia,
   buscarApontamentos,
   ordenarFerramentasBase,
   SEM_FERRAMENTA_BASE,
@@ -224,6 +226,7 @@ function TabelaDetalhada({
   const pag = usePaginacao(visiveis.length, [rows, busca, ordem]);
   const pageRows = visiveis.slice(pag.inicio, pag.inicio + pag.tamanho);
   const sequencias = useMemo(() => new Set(rows.map((r) => r.ferramenta?.trim()).filter(Boolean)).size, [rows]);
+  const consolidado = useMemo(() => agruparPorSequencia(rows), [rows]);
   const ops = useMemo(() => new Set(rows.map((r) => r.op?.trim()).filter(Boolean)).size, [rows]);
 
   return (
@@ -241,6 +244,10 @@ function TabelaDetalhada({
           <ArrowLeft className="size-3.5" />
           Voltar para todas as ferramentas base
         </Button>
+      </div>
+      <div className="border-b border-border">
+        <p className="px-5 pt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">Consolidado por ferramenta / sequência</p>
+        <TabelaConsolidada linhas={consolidado} rotulo="Ferramenta / sequência" />
       </div>
       <Table>
         <Cabecalho colunas={COLUNAS_DETALHE} ordem={ordem} onOrdenar={(c, n) => setOrdem((o) => proximaOrdem(o, c, n, c === "data"))} />

@@ -669,3 +669,59 @@ export function topFerramentasBase(
     return { ferramentaBase, unidade, pesoLiquido: c.liq, produtividade: c.tempo > 0 ? (c.liq * 60) / c.tempo : null, porMes };
   });
 }
+
+// ---------- Consolidated tables (sequence / month) ----------
+
+export interface LinhaConsolidada {
+  chave: string;
+  apontamentos: number;
+  tempoMin: number;
+  pesoBruto: number;
+  pesoLiquido: number;
+  /** Σ líquido ÷ Σ bruto × 100. */
+  eficiencia: number | null;
+  /** Σ líquido × 60 ÷ Σ tempo_min (kg/h). */
+  produtividade: number | null;
+}
+
+function consolidar(rows: RegistroProducao[], chaveDe: (r: RegistroProducao) => string | null): LinhaConsolidada[] {
+  const map = new Map<string, LinhaConsolidada>();
+  for (const r of rows) {
+    const k = chaveDe(r);
+    if (k == null) continue;
+    const c = map.get(k) ?? { chave: k, apontamentos: 0, tempoMin: 0, pesoBruto: 0, pesoLiquido: 0, eficiencia: null, produtividade: null };
+    c.apontamentos += 1;
+    c.tempoMin += Number(r.tempo_min ?? 0);
+    c.pesoBruto += Number(r.peso_bruto_kg ?? 0);
+    c.pesoLiquido += Number(r.peso_liquido_kg ?? 0);
+    map.set(k, c);
+  }
+  return [...map.values()].map(fecharLinha);
+}
+
+function fecharLinha(c: LinhaConsolidada): LinhaConsolidada {
+  return {
+    ...c,
+    eficiencia: c.pesoBruto > 0 ? (c.pesoLiquido / c.pesoBruto) * 100 : null,
+    produtividade: c.tempoMin > 0 ? (c.pesoLiquido * 60) / c.tempoMin : null,
+  };
+}
+
+/** One line per ferramenta/sequência, heaviest net weight first. */
+export function agruparPorSequencia(rows: RegistroProducao[]): LinhaConsolidada[] {
+  return consolidar(rows, (r) => r.ferramenta?.trim() || "Sem sequência").sort((a, b) => b.pesoLiquido - a.pesoLiquido);
+}
+
+/** One line per month (yyyy-mm, chronological); rows without a date are skipped. */
+export function historicoMensal(rows: RegistroProducao[]): LinhaConsolidada[] {
+  return consolidar(rows, (r) => r.data_producao?.slice(0, 7) ?? null).sort((a, b) => a.chave.localeCompare(b.chave));
+}
+
+/** Total line: sums, with efficiency and productivity recomputed from the sums (weighted). */
+export function totalConsolidado(linhas: LinhaConsolidada[]): LinhaConsolidada {
+  const t = linhas.reduce(
+    (a, l) => ({ ...a, apontamentos: a.apontamentos + l.apontamentos, tempoMin: a.tempoMin + l.tempoMin, pesoBruto: a.pesoBruto + l.pesoBruto, pesoLiquido: a.pesoLiquido + l.pesoLiquido }),
+    { chave: "Total", apontamentos: 0, tempoMin: 0, pesoBruto: 0, pesoLiquido: 0, eficiencia: null, produtividade: null } as LinhaConsolidada,
+  );
+  return fecharLinha(t);
+}

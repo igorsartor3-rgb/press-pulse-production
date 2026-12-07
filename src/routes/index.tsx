@@ -8,6 +8,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import {
   Activity,
+  CalendarDays,
   BarChart3,
   Gauge,
   Layers,
@@ -24,6 +25,7 @@ import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { ExportarPdfDialog } from "@/components/dashboard/ExportarPdfDialog";
 import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/KpiCard";
 import { PanelSlot } from "@/components/dashboard/PanelSlot";
+import { TabelaConsolidada } from "@/components/dashboard/TabelaConsolidada";
 import { EficienciaChart } from "@/components/dashboard/charts/EficienciaChart";
 import { MixProducaoChart } from "@/components/dashboard/charts/MixProducaoChart";
 import { ProdutividadePrensaChart } from "@/components/dashboard/charts/ProdutividadePrensaChart";
@@ -37,6 +39,8 @@ import { Button } from "@/components/ui/button";
 import {
   aplicarFiltros,
   computeKpis,
+  formatMesAno,
+  historicoMensal,
   opcoesCascata,
   formatDataHora,
   formatDateBR,
@@ -231,6 +235,15 @@ function Dashboard() {
           icon={Timer}
         >
           <TempoTrabalhoChart rows={rows} granularidade={granularidade} filtros={filtros} onChange={onChange} />
+        </PanelSlot>
+
+        <PanelSlot
+          title="Histórico mês a mês"
+          description="Respeita o período e os filtros atuais · total com eficiência e produtividade ponderadas"
+          icon={CalendarDays}
+          flush
+        >
+          <TabelaConsolidada linhas={historicoMensal(rows)} rotulo="Mês" formatarChave={formatMesAno} comBruto />
         </PanelSlot>
 
         <PanelSlot
