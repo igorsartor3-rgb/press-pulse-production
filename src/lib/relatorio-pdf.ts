@@ -22,7 +22,7 @@ import {
   serieVolumeProdutividade,
   topFerramentasBase,
   ordenarApontamentos,
-  producaoPorPeriodo,
+  producaoComProdutividade,
   resumoPor,
   rotuloPeriodo,
   type Filtros,
@@ -141,11 +141,14 @@ export async function gerarRelatorioPdf(d: DadosRelatorio): Promise<Blob> {
     ["Turno", f.turno ? `Turno ${f.turno}` : "Todos"],
     ["Liga", f.liga ?? "Todas"],
     ["Ferramenta base", f.ferramentaBase ?? "Todas"],
+    ["Tipo de perfil", f.tipoPerfil === "SOLIDO" ? "Sólida" : f.tipoPerfil === "TUBULAR" ? "Tubular" : "Todas"],
+    ["Unidade de negócio", f.unidadeNegocio ?? "Todas"],
     ["Apontamentos", d.rows.length.toLocaleString("pt-BR")],
   ];
   doc.setFillColor(...COR.fundo);
   doc.setDrawColor(...COR.linha);
-  doc.roundedRect(M, y, larg, 18, 2, 2, "FD");
+  const alturaFiltros = Math.ceil(filtrosTxt.length / 3) * 7 + 4;
+  doc.roundedRect(M, y, larg, alturaFiltros, 2, 2, "FD");
   const colW = larg / 3;
   filtrosTxt.forEach(([k, v], i) => {
     const cx = M + 4 + (i % 3) * colW;
@@ -160,7 +163,7 @@ export async function gerarRelatorioPdf(d: DadosRelatorio): Promise<Blob> {
     doc.setTextColor(...COR.texto);
     doc.text(doc.splitTextToSize(v, colW - kw - 6)[0] ?? v, cx + kw, cy);
   });
-  y += 26;
+  y += alturaFiltros + 8;
 
   const blocos = new Set(d.blocos);
 
@@ -203,14 +206,28 @@ export async function gerarRelatorioPdf(d: DadosRelatorio): Promise<Blob> {
   // ---------- Gráfico de produção ----------
   if (blocos.has("grafico")) {
     const g = granularidadeDe(d.filtros);
-    const pontos = producaoPorPeriodo(d.rows, d.metrica, g);
+    const pontos = producaoComProdutividade(d.rows, d.metrica, g);
     const alto = 62;
     tituloSecao(
       `Produção ${g === "mes" ? "mensal" : "diária"} por prensa · peso ${d.metrica === "liquido" ? "líquido" : "bruto"} (t)`,
-      alto + 12,
+      alto + 22,
     );
     desenharGrafico(doc, pontos, g, M, y, larg, alto, mediaMensalPorPrensa(d.rows, d.metrica));
-    y += alto + 12;
+    y += alto + (g === "mes" ? 22 : 12);
+    if (g === "mes") {
+      const opcoesMensais = {
+        margin: { top: TOPO, left: M, right: M, bottom: 16 },
+        head: [["Mês", "P1 · volume (t)", "P1 · prod. (kg/h)", "P2 · volume (t)", "P2 · prod. (kg/h)"]],
+        body: pontos.map((p) => [formatMesAno(p.chave), toneladas(p.P1), dec(p.produtividadeP1), toneladas(p.P2), dec(p.produtividadeP2)]),
+        ...estiloTabela(8, { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" } }),
+      };
+      const medicao = new jsPDF({ unit: "mm", format: "a4" });
+      autoTable(medicao, { ...opcoesMensais, startY: TOPO });
+      const altura = ultimaY(medicao) - TOPO;
+      tituloSecao("Volume e produtividade mensal por prensa", medicao.getNumberOfPages() === 1 ? altura + 3 : 24);
+      autoTable(doc, { ...opcoesMensais, startY: y });
+      y = ultimaY(doc) + 10;
+    }
   }
 
   // ---------- Resumo por prensa / liga ----------
@@ -481,7 +498,7 @@ const formatMesAnoCurto = (m: string) => rotuloPeriodo(m, "mes", true);
 
 function desenharGrafico(
   doc: jsPDF,
-  pontos: ReturnType<typeof producaoPorPeriodo>,
+  pontos: ReturnType<typeof producaoComProdutividade>,
   g: ReturnType<typeof granularidadeDe>,
   x0: number,
   y0: number,
@@ -492,7 +509,7 @@ function desenharGrafico(
   const eixoW = 14;
   const baseH = 8;
   const px = x0 + eixoW;
-  const pw = w - eixoW;
+  const pw = w - eixoW * (g === "mes" ? 2 : 1);
   const ph = h - baseH - 5;
   const plotY = y0 + 5;
   if (pontos.length === 0) {
@@ -503,6 +520,8 @@ function desenharGrafico(
   }
   const max = Math.max(1, ...pontos.map((p) => Math.max(p.P1, p.P2)));
   const escala = (v: number) => plotY + ph - (v / max) * ph;
+  const maxProd = Math.max(1, ...pontos.flatMap((p) => [p.produtividadeP1 ?? 0, p.produtividadeP2 ?? 0])) * 1.1;
+  const escalaProd = (v: number) => plotY + ph - (v / maxProd) * ph;
 
   // Grade e eixo Y
   doc.setFont("helvetica", "normal");
@@ -515,6 +534,7 @@ function desenharGrafico(
     doc.line(px, yy, px + pw, yy);
     doc.setTextColor(...COR.suave);
     doc.text(eixoT(v), px - 2, yy + 1, { align: "right" });
+    if (g === "mes") doc.text(nfT0.format(maxProd * i / 4), px + pw + 2, yy + 1);
   }
 
   const n = pontos.length;
@@ -554,6 +574,30 @@ function desenharGrafico(
     doc.setLineWidth(0.1);
   }
 
+  if (g === "mes") {
+    doc.setFontSize(6.5);
+    doc.setTextColor(...COR.suave);
+    doc.text("kg/h", px + pw + 2, plotY - 2);
+    (["P1", "P2"] as const).forEach((s) => {
+      const cor = s === "P1" ? COR.ambar : COR.aco;
+      doc.setDrawColor(...cor);
+      doc.setFillColor(...cor);
+      doc.setLineWidth(0.55);
+      doc.setLineDashPattern(s === "P2" ? [1.5, 1] : [], 0);
+      let anterior: [number, number] | null = null;
+      pontos.forEach((p, i) => {
+        const v = p[`produtividade${s}`];
+        if (v == null) { anterior = null; return; }
+        const pt: [number, number] = [px + slot * (i + 0.5), escalaProd(v)];
+        if (anterior) doc.line(anterior[0], anterior[1], pt[0], pt[1]);
+        doc.circle(pt[0], pt[1], 0.75, "F");
+        anterior = pt;
+      });
+      doc.setLineDashPattern([], 0);
+    });
+    doc.setLineWidth(0.1);
+  }
+
   // Eixo X
   doc.setTextColor(...COR.suave);
   doc.setFontSize(6.5);
@@ -573,7 +617,16 @@ function desenharGrafico(
     doc.setFontSize(7.5);
     doc.setTextColor(...COR.texto);
     const med = media.meses > 0 ? ` · média ${toneladas(media[s])}/mês` : "";
-    doc.text(`Prensa ${s}: ${toneladas(total)}${med}`, lx + 4.5, ly);
+    doc.text(`${s} · volume (t): ${toneladas(total)}${med}`, lx + 4.5, ly);
+    if (g === "mes") {
+      doc.setDrawColor(...(s === "P1" ? COR.ambar : COR.aco));
+      doc.setLineWidth(0.55);
+      doc.setLineDashPattern(s === "P2" ? [1.5, 1] : [], 0);
+      doc.line(lx, ly + 5.5, lx + 4, ly + 5.5);
+      doc.setLineDashPattern([], 0);
+      doc.setLineWidth(0.1);
+      doc.text(`${s} · produtividade (kg/h, eixo direito)`, lx + 5, ly + 6.5);
+    }
   });
 }
 

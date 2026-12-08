@@ -15,3 +15,8 @@
 - [x] Validar exportação com filtros e conferir visualmente o PDF
 - [x] Exibir imagens dos perfis na tabela da tela e nos blocos Top 10 do PDF
 - [x] Validar carregamento, falha sem espaço quebrado e exportação com miniaturas
+
+- [ ] Produção mensal: barras em t e duas linhas ponderadas em kg/h na tela e PDF
+- [ ] Filtros de perfil e unidade sincronizados e em cascata
+- [ ] KPIs e cards clicáveis para todas as categorias: prensa, perfil e unidade
+- [ ] Validar filtros, gráfico, PDF e testes

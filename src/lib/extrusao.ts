@@ -9,6 +9,8 @@ export interface Filtros {
   turno?: TurnoFiltro;
   liga?: string;
   ferramentaBase?: string;
+  tipoPerfil?: "SOLIDO" | "TUBULAR";
+  unidadeNegocio?: "INTERNO" | "EXTERNO" | "MISTO";
 }
 
 export type FiltrosPatch = { [K in keyof Filtros]?: Filtros[K] | undefined };
@@ -68,6 +70,10 @@ export function parseFiltros(search: Record<string, unknown>): Filtros {
   if (liga) out.liga = liga;
   const ferramentaBase = texto(search["ferramentaBase"]);
   if (ferramentaBase) out.ferramentaBase = ferramentaBase;
+  const tipoPerfil = normalizarTipoPerfil(search["tipoPerfil"]);
+  if (tipoPerfil === "SOLIDO" || tipoPerfil === "TUBULAR") out.tipoPerfil = tipoPerfil;
+  const unidadeNegocio = normalizarUnidade(search["unidadeNegocio"]);
+  if (unidadeNegocio === "INTERNO" || unidadeNegocio === "EXTERNO" || unidadeNegocio === "MISTO") out.unidadeNegocio = unidadeNegocio;
   return out;
 }
 
@@ -97,16 +103,23 @@ export function computeKpis(rows: RegistroProducao[]): Kpis {
 
 // ---------- In-memory filters & cascading options ----------
 
-type CampoCategorico = "prensa" | "turno" | "liga" | "ferramentaBase";
+export const normalizarTipoPerfil = (v: unknown): string =>
+  String(v ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/^SOLIDA$/, "SOLIDO");
+export const normalizarUnidade = (v: unknown): string => String(v ?? "").trim().toUpperCase();
+
+const CAMPOS_FILTRO = ["prensa", "turno", "liga", "ferramentaBase", "tipoPerfil", "unidadeNegocio"] as const;
+type CampoCategorico = (typeof CAMPOS_FILTRO)[number];
 
 const valorCampo = (r: RegistroProducao, c: CampoCategorico): string | null => {
+  if (c === "tipoPerfil") return normalizarTipoPerfil(r.tipo_perfil) || null;
+  if (c === "unidadeNegocio") return normalizarUnidade(r.unidade_negocio) || null;
   const v = c === "prensa" ? r.prensa_id : c === "turno" ? r.turno : c === "liga" ? r.liga : r.ferramenta_base;
   const t = v?.trim();
   return t ? t : null;
 };
 
 const passa = (r: RegistroProducao, f: Filtros, ignorar?: CampoCategorico) =>
-  (["prensa", "turno", "liga", "ferramentaBase"] as const).every((c) => {
+  CAMPOS_FILTRO.every((c) => {
     if (c === ignorar) return true;
     const sel = f[c];
     if (!sel || sel === "todas" || sel === "todos") return true;
@@ -123,6 +136,8 @@ export interface OpcoesFiltro {
   turno: string[];
   liga: string[];
   ferramentaBase: string[];
+  tipoPerfil: string[];
+  unidadeNegocio: string[];
 }
 
 const ordemNatural = (a: string, b: string) => a.localeCompare(b, "pt-BR", { numeric: true });
@@ -132,8 +147,8 @@ const ordemNatural = (a: string, b: string) => a.localeCompare(b, "pt-BR", { num
  * all the *other* selected filters. The currently selected value is always kept so it can be seen and cleared.
  */
 export function opcoesCascata(rows: RegistroProducao[], f: Filtros): OpcoesFiltro {
-  const campos = ["prensa", "turno", "liga", "ferramentaBase"] as const;
-  const sets = { prensa: new Set<string>(), turno: new Set<string>(), liga: new Set<string>(), ferramentaBase: new Set<string>() };
+  const campos = CAMPOS_FILTRO;
+  const sets = { prensa: new Set<string>(), turno: new Set<string>(), liga: new Set<string>(), ferramentaBase: new Set<string>(), tipoPerfil: new Set<string>(), unidadeNegocio: new Set<string>() };
   for (const r of rows) {
     for (const c of campos) {
       const v = valorCampo(r, c);
@@ -149,6 +164,8 @@ export function opcoesCascata(rows: RegistroProducao[], f: Filtros): OpcoesFiltr
     turno: [...sets.turno].sort(ordemNatural),
     liga: [...sets.liga].sort(ordemNatural),
     ferramentaBase: [...sets.ferramentaBase].sort(ordemNatural),
+    tipoPerfil: [...sets.tipoPerfil].sort(ordemNatural),
+    unidadeNegocio: [...sets.unidadeNegocio].sort(ordemNatural),
   };
 }
 
@@ -724,4 +741,21 @@ export function totalConsolidado(linhas: LinhaConsolidada[]): LinhaConsolidada {
     { chave: "Total", apontamentos: 0, tempoMin: 0, pesoBruto: 0, pesoLiquido: 0, eficiencia: null, produtividade: null } as LinhaConsolidada,
   );
   return fecharLinha(t);
+}
+
+/** Shared screen/PDF series: volumes remain in kg; productivity is weighted independently per press/bucket. */
+export function producaoComProdutividade(rows: RegistroProducao[], metrica: MetricaPeso, granularidade: Granularidade) {
+  const grupos = new Map<string, RegistroProducao[]>();
+  for (const r of rows) {
+    if (!r.data_producao) continue;
+    const chave = granularidade === "mes" ? r.data_producao.slice(0, 7) : r.data_producao;
+    const grupo = grupos.get(chave) ?? [];
+    grupo.push(r);
+    grupos.set(chave, grupo);
+  }
+  return producaoPorPeriodo(rows, metrica, granularidade).map((p) => {
+    const medias = produtividadePorPrensa(grupos.get(p.chave) ?? []);
+    return { ...p, produtividadeP1: medias.find((x) => x.prensa === "P1")?.media ?? null,
+      produtividadeP2: medias.find((x) => x.prensa === "P2")?.media ?? null };
+  });
 }

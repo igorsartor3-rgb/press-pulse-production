@@ -4,7 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FiltroCombobox, FiltroSelect } from "@/components/dashboard/FiltroControles";
-import type { Filtros, FiltrosPatch, OpcoesFiltro, PrensaFiltro, TurnoFiltro } from "@/lib/extrusao";
+import type {
+  Filtros,
+  FiltrosPatch,
+  OpcoesFiltro,
+  PrensaFiltro,
+  TurnoFiltro,
+} from "@/lib/extrusao";
 
 interface DashboardHeaderProps {
   filtros: Filtros;
@@ -17,7 +23,15 @@ interface DashboardHeaderProps {
   acoes?: ReactNode;
 }
 
-export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset, ultimaAtualizacao, acoes }: DashboardHeaderProps) {
+export function DashboardHeader({
+  filtros,
+  periodo,
+  opcoes,
+  onChange,
+  onReset,
+  ultimaAtualizacao,
+  acoes,
+}: DashboardHeaderProps) {
   // With no date filter, the inputs show the full available range (the default view).
   const inicio = filtros.inicio ?? periodo.min ?? "";
   const fim = filtros.fim ?? periodo.max ?? "";
@@ -52,7 +66,9 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset, u
 
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="f-inicio" className="text-xs text-muted-foreground">Data inicial</Label>
+            <Label htmlFor="f-inicio" className="text-xs text-muted-foreground">
+              Data inicial
+            </Label>
             <Input
               id="f-inicio"
               type="date"
@@ -64,7 +80,9 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset, u
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="f-fim" className="text-xs text-muted-foreground">Data final</Label>
+            <Label htmlFor="f-fim" className="text-xs text-muted-foreground">
+              Data final
+            </Label>
             <Input
               id="f-fim"
               type="date"
@@ -117,6 +135,31 @@ export function DashboardHeader({ filtros, periodo, opcoes, onChange, onReset, u
               value={filtros.ferramentaBase}
               options={opcoes.ferramentaBase}
               onChange={(v) => onChange({ ferramentaBase: v })}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Tipo de perfil</Label>
+            <FiltroSelect
+              ariaLabel="Tipo de perfil"
+              allLabel="Todas"
+              value={filtros.tipoPerfil}
+              options={opcoes.tipoPerfil.filter((v) => v === "SOLIDO" || v === "TUBULAR")}
+              format={(v) => (v === "SOLIDO" ? "Sólida" : "Tubular")}
+              onChange={(v) => onChange({ tipoPerfil: v as Filtros["tipoPerfil"] })}
+              className="w-32"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Unidade de negócio</Label>
+            <FiltroSelect
+              ariaLabel="Unidade de negócio"
+              allLabel="Todas"
+              value={filtros.unidadeNegocio}
+              options={opcoes.unidadeNegocio.filter(
+                (v) => v === "INTERNO" || v === "EXTERNO" || v === "MISTO",
+              )}
+              onChange={(v) => onChange({ unidadeNegocio: v as Filtros["unidadeNegocio"] })}
+              className="w-36"
             />
           </div>
           <Button variant="outline" size="sm" className="h-9" onClick={onReset} disabled={!ativos}>

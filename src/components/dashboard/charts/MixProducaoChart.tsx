@@ -6,15 +6,41 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { alternarValor, distribuicaoPor, formatDec1, formatKg, type Filtros, type FiltrosPatch, type RegistroProducao } from "@/lib/extrusao";
+import { Button } from "@/components/ui/button";
+import {
+  normalizarTipoPerfil,
+  normalizarUnidade,
+  alternarValor,
+  distribuicaoPor,
+  formatDec1,
+  formatKg,
+  type Filtros,
+  type FiltrosPatch,
+  type RegistroProducao,
+} from "@/lib/extrusao";
 import { EmptyChart } from "./ProducaoDiariaChart";
 import { cn } from "@/lib/utils";
 
-const CORES: string[] = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--muted-foreground)"];
+const CORES: string[] = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "var(--muted-foreground)",
+];
 
 const cor = (i: number): string => CORES[i % CORES.length] ?? "var(--chart-1)";
 
-function TooltipLinha({ nome, peso, percentual }: { nome: string; peso: number; percentual: number }) {
+function TooltipLinha({
+  nome,
+  peso,
+  percentual,
+}: {
+  nome: string;
+  peso: number;
+  percentual: number;
+}) {
   return (
     <div className="flex w-full flex-col gap-0.5">
       <span className="font-medium text-foreground">{nome}</span>
@@ -25,9 +51,28 @@ function TooltipLinha({ nome, peso, percentual }: { nome: string; peso: number; 
   );
 }
 
-export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroProducao[]; filtros: Filtros; onChange: (p: FiltrosPatch) => void }) {
+export function MixProducaoChart({
+  rows,
+  filtros,
+  onChange,
+}: {
+  rows: RegistroProducao[];
+  filtros: Filtros;
+  onChange: (p: FiltrosPatch) => void;
+}) {
   const clicarLiga = (nome?: string) => {
-    if (nome && nome !== "Outras" && nome !== "Não informado") onChange({ liga: alternarValor(filtros.liga, nome) });
+    if (nome && nome !== "Outras" && nome !== "Não informado")
+      onChange({ liga: alternarValor(filtros.liga, nome) });
+  };
+  const clicarPerfil = (nome: string) => {
+    const valor = normalizarTipoPerfil(nome);
+    if (valor === "SOLIDO" || valor === "TUBULAR")
+      onChange({ tipoPerfil: alternarValor(filtros.tipoPerfil, valor) });
+  };
+  const clicarUnidade = (nome: string) => {
+    const valor = normalizarUnidade(nome);
+    if (valor === "INTERNO" || valor === "EXTERNO" || valor === "MISTO")
+      onChange({ unidadeNegocio: alternarValor(filtros.unidadeNegocio, valor) });
   };
   const perfis = useMemo(() => distribuicaoPor(rows, "tipo_perfil"), [rows]);
   const ligas = useMemo(() => distribuicaoPor(rows, "liga", 5), [rows]);
@@ -42,7 +87,9 @@ export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroPr
   const perfilConfig: ChartConfig = Object.fromEntries(
     perfis.map((p, i) => [p.nome, { label: p.nome, color: cor(i) }]),
   );
-  const ligaConfig = { peso: { label: "Peso líquido", color: "var(--chart-2)" } } satisfies ChartConfig;
+  const ligaConfig = {
+    peso: { label: "Peso líquido", color: "var(--chart-2)" },
+  } satisfies ChartConfig;
 
   return (
     <div className="flex h-full flex-col gap-6">
@@ -73,6 +120,8 @@ export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroPr
                   outerRadius={72}
                   paddingAngle={2}
                   strokeWidth={0}
+                  onClick={(p: { nome: string }) => clicarPerfil(p.nome)}
+                  className="cursor-pointer"
                   onMouseEnter={(_, i) => setAtivo(i)}
                   onMouseLeave={() => setAtivo(null)}
                 >
@@ -89,7 +138,9 @@ export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroPr
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
               <div>
                 <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
-                  {destaque ? `${formatDec1(destaque.percentual)}%` : `${formatDec1(total / 1000)} t`}
+                  {destaque
+                    ? `${formatDec1(destaque.percentual)}%`
+                    : `${formatDec1(total / 1000)} t`}
                 </div>
                 <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
                   {destaque ? destaque.nome : "kg líquido"}
@@ -99,27 +150,35 @@ export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroPr
           </div>
           <ul className="flex-1 space-y-2">
             {perfis.map((p, i) => (
-              <li
-                key={p.nome}
-                onMouseEnter={() => setAtivo(i)}
-                onMouseLeave={() => setAtivo(null)}
-                className={cn(
-                  "rounded-md border border-border px-3 py-2 transition-colors",
-                  ativo === i ? "bg-secondary" : "bg-secondary/40",
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-sm text-foreground">
-                    <span className="size-2.5 rounded-sm" style={{ background: cor(i) }} />
-                    {p.nome}
-                  </span>
-                  <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {formatDec1(p.percentual)}%
-                  </span>
-                </div>
-                <div className="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
-                  {formatKg(p.peso)} kg · {p.registros.toLocaleString("pt-BR")} apont.
-                </div>
+              <li key={p.nome}>
+                <Button
+                  variant="outline"
+                  onClick={() => clicarPerfil(p.nome)}
+                  aria-pressed={filtros.tipoPerfil === normalizarTipoPerfil(p.nome)}
+                  aria-label={`Filtrar perfil ${p.nome}`}
+                  onMouseEnter={() => setAtivo(i)}
+                  onMouseLeave={() => setAtivo(null)}
+                  className={cn(
+                    "h-auto w-full flex-col items-stretch gap-0 whitespace-normal rounded-md border px-3 py-2 text-left transition-colors",
+                    filtros.tipoPerfil === normalizarTipoPerfil(p.nome)
+                      ? "border-primary"
+                      : "border-border",
+                    ativo === i ? "bg-secondary" : "bg-secondary/40",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-sm text-foreground">
+                      <span className="size-2.5 rounded-sm" style={{ background: cor(i) }} />
+                      {p.nome}
+                    </span>
+                    <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {formatDec1(p.percentual)}%
+                    </span>
+                  </div>
+                  <div className="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+                    {formatKg(p.peso)} kg · {p.registros.toLocaleString("pt-BR")} apont.
+                  </div>
+                </Button>
               </li>
             ))}
           </ul>
@@ -130,8 +189,16 @@ export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroPr
         <h3 className="mb-2 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
           Principais ligas
         </h3>
-        <ChartContainer config={ligaConfig} className="aspect-auto w-full" style={{ height: ligas.length * 40 + 8 }}>
-          <BarChart data={ligas} layout="vertical" margin={{ left: 0, right: 56, top: 0, bottom: 0 }}>
+        <ChartContainer
+          config={ligaConfig}
+          className="aspect-auto w-full"
+          style={{ height: ligas.length * 40 + 8 }}
+        >
+          <BarChart
+            data={ligas}
+            layout="vertical"
+            margin={{ left: 0, right: 56, top: 0, bottom: 0 }}
+          >
             <XAxis type="number" hide />
             <YAxis
               type="category"
@@ -147,13 +214,25 @@ export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroPr
               content={
                 <ChartTooltipContent
                   hideLabel
-                  formatter={(_, __, item) => <TooltipLinha {...(item.payload as (typeof ligas)[number])} />}
+                  formatter={(_, __, item) => (
+                    <TooltipLinha {...(item.payload as (typeof ligas)[number])} />
+                  )}
                 />
               }
             />
-            <Bar dataKey="peso" radius={4} barSize={22} className="cursor-pointer" onClick={(d: { nome?: string }) => clicarLiga(d?.nome)}>
+            <Bar
+              dataKey="peso"
+              radius={4}
+              barSize={22}
+              className="cursor-pointer"
+              onClick={(d: { nome?: string }) => clicarLiga(d?.nome)}
+            >
               {ligas.map((l, i) => (
-                <Cell key={l.nome} fill={cor(i + 1)} opacity={!filtros.liga || filtros.liga === l.nome ? 1 : 0.35} />
+                <Cell
+                  key={l.nome}
+                  fill={cor(i + 1)}
+                  opacity={!filtros.liga || filtros.liga === l.nome ? 1 : 0.35}
+                />
               ))}
               <LabelList
                 dataKey="percentual"
@@ -186,19 +265,32 @@ export function MixProducaoChart({ rows, filtros, onChange }: { rows: RegistroPr
         </div>
         <ul className="mt-3 grid grid-cols-2 gap-2">
           {unidades.map((u, i) => (
-            <li key={u.nome} className="rounded-md border border-border bg-secondary/40 px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 text-sm text-foreground">
-                  <span className="size-2.5 rounded-sm" style={{ background: cor(i + 2) }} />
-                  {u.nome}
-                </span>
-                <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                  {formatDec1(u.percentual)}%
-                </span>
-              </div>
-              <div className="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
-                {formatKg(u.peso)} kg
-              </div>
+            <li key={u.nome}>
+              <Button
+                variant="outline"
+                onClick={() => clicarUnidade(u.nome)}
+                aria-label={`Filtrar unidade ${u.nome}`}
+                aria-pressed={filtros.unidadeNegocio === normalizarUnidade(u.nome)}
+                className={cn(
+                  "h-auto w-full flex-col items-stretch gap-0 whitespace-normal rounded-md border bg-secondary/40 px-3 py-2 text-left",
+                  filtros.unidadeNegocio === normalizarUnidade(u.nome)
+                    ? "border-primary"
+                    : "border-border",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-sm text-foreground">
+                    <span className="size-2.5 rounded-sm" style={{ background: cor(i + 2) }} />
+                    {u.nome}
+                  </span>
+                  <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                    {formatDec1(u.percentual)}%
+                  </span>
+                </div>
+                <div className="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+                  {formatKg(u.peso)} kg
+                </div>
+              </Button>
             </li>
           ))}
         </ul>

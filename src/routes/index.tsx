@@ -23,7 +23,8 @@ import {
 import { ApontamentosTable } from "@/components/dashboard/ApontamentosTable";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { ExportarPdfDialog } from "@/components/dashboard/ExportarPdfDialog";
-import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/KpiCard";
+import { KpiFiltroCard } from "@/components/dashboard/KpiFiltroCard";
+import { KpiCardSkeleton } from "@/components/dashboard/KpiCard";
 import { PanelSlot } from "@/components/dashboard/PanelSlot";
 import { TabelaConsolidada } from "@/components/dashboard/TabelaConsolidada";
 import { EficienciaChart } from "@/components/dashboard/charts/EficienciaChart";
@@ -161,31 +162,37 @@ function Dashboard() {
             Ferramenta base: <span className="text-foreground">{filtros.ferramentaBase ?? "Todas"}</span>
           </span>
           <span>
+            Tipo de perfil: <span className="text-foreground">{filtros.tipoPerfil === "SOLIDO" ? "Sólida" : filtros.tipoPerfil === "TUBULAR" ? "Tubular" : "Todas"}</span>
+          </span>
+          <span>
+            Unidade de negócio: <span className="text-foreground">{filtros.unidadeNegocio ?? "Todas"}</span>
+          </span>
+          <span>
             Apontamentos: <span className="text-primary">{kpis.registros.toLocaleString("pt-BR")}</span>
           </span>
         </div>
 
         <section aria-label="Indicadores principais" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard
-            label="Peso Bruto Total"
+          <KpiFiltroCard rows={periodoRows} filtros={filtros} opcoes={opcoes} onChange={onChange}
+            campo="pesoBrutoTotal" label="Peso Bruto Total"
             value={formatKg(kpis.pesoBrutoTotal)}
             unit="kg"
             icon={Weight}
           />
-          <KpiCard
-            label="Peso Líquido Total"
+          <KpiFiltroCard rows={periodoRows} filtros={filtros} opcoes={opcoes} onChange={onChange}
+            campo="pesoLiquidoTotal" label="Peso Líquido Total"
             value={formatKg(kpis.pesoLiquidoTotal)}
             unit="kg"
             icon={Scale}
           />
-          <KpiCard
-            label="Produtividade Média"
+          <KpiFiltroCard rows={periodoRows} filtros={filtros} opcoes={opcoes} onChange={onChange}
+            campo="produtividadeMedia" label="Produtividade Média"
             value={kpis.produtividadeMedia == null ? "—" : formatDec1(kpis.produtividadeMedia)}
             unit="kg/h"
             icon={Gauge}
           />
-          <KpiCard
-            label="Eficiência Média Serra"
+          <KpiFiltroCard rows={periodoRows} filtros={filtros} opcoes={opcoes} onChange={onChange}
+            campo="eficienciaSerra" label="Eficiência Média Serra"
             value={kpis.eficienciaSerra == null ? "—" : formatDec1(kpis.eficienciaSerra)}
             unit="%"
             icon={Activity}
@@ -196,7 +203,7 @@ function Dashboard() {
         <div className="grid gap-4 lg:grid-cols-3">
           <PanelSlot
             title={granularidade === "mes" ? "Produção mensal por prensa" : "Produção diária por prensa"}
-            description={`Peso ${metrica === "liquido" ? "líquido" : "bruto"} por ${granularidade === "mes" ? "mês" : "dia"} de apontamento (kg)${granularidade === "mes" ? " · escolha uma data para ver por dia" : ""}`}
+            description={`Peso ${metrica === "liquido" ? "líquido" : "bruto"} por ${granularidade === "mes" ? "mês" : "dia"} de apontamento (t)${granularidade === "mes" ? " · escolha uma data para ver por dia" : ""}`}
             icon={LineChart}
             className="lg:col-span-2"
             contentClassName="flex min-h-0 flex-col"
