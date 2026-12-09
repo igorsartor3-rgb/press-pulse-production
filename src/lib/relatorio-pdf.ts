@@ -591,6 +591,11 @@ function desenharGrafico(
         const pt: [number, number] = [px + slot * (i + 0.5), escalaProd(v)];
         if (anterior) doc.line(anterior[0], anterior[1], pt[0], pt[1]);
         doc.circle(pt[0], pt[1], 0.75, "F");
+        if (n <= 24) {
+          doc.setFontSize(5.5);
+          doc.setTextColor(...cor);
+          doc.text(nfT0.format(v), pt[0], pt[1] + (s === "P1" ? -1.6 : 3), { align: "center" });
+        }
         anterior = pt;
       });
       doc.setLineDashPattern([], 0);
@@ -697,6 +702,11 @@ function desenharCombinado(
     const pt: [number, number] = [px + slot * i + slot / 2, yP(p.produtividade)];
     if (prev) doc.line(prev[0], prev[1], pt[0], pt[1]);
     doc.circle(pt[0], pt[1], 0.7, "F");
+    if (n <= 24) {
+      doc.setFontSize(5.5);
+      doc.setTextColor(...COR.grafite);
+      doc.text(nfT0.format(p.produtividade), pt[0], pt[1] - 1.6, { align: "center" });
+    }
     prev = pt;
   });
   doc.setLineWidth(0.1);
